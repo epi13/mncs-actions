@@ -5,9 +5,9 @@
   "module": "mncs.actions.family",
   "entry_function": "family_orchestrate_provider_app",
   "profile": "0.18",
-  "interface_identity": "4ebf37d0b36d124e898b47f452463eb5fd059ae77740c5c4fbc3570e2fc17ed6",
+  "interface_identity": "2b7a3d447b9858b681d490660a9f412bacf5e143f87b80ba93b447a4e3cf7a73",
   "libraries": [
-    "../../mncs-language/library",
+    "../../mncs-stdlib/library",
     "../../MNCS-Commons/src/mncs_commons/mesh/mncs",
     "../../mncs-test",
     "../../mncs-test/native"

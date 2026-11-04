@@ -5,9 +5,9 @@
   "module": "mncs.actions.external_evidence",
   "entry_function": "external_evidence_app",
   "profile": "0.18",
-  "interface_identity": "626dfd31e338f780f3f2398e86fd5411b9cf67abaa0f12f1e8981490a5cc67d6",
+  "interface_identity": "07ccbcb408821204c4fa84bc9fe157a1254745f3ca90cce7eeda7debbd4a71b8",
   "libraries": [
-    "../../mncs-language/library"
+    "../../mncs-stdlib/library"
   ],
   "environment_keys": [],
   "required_capabilities": ["actions_artifact"]
