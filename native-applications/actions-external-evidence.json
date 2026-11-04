@@ -5,7 +5,7 @@
   "module": "mncs.actions.external_evidence",
   "entry_function": "external_evidence_app",
   "profile": "0.18",
-  "interface_identity": "20b4a3d610409191c4ac652e3e850567061a64fb673bc2f9422583e4b9ead068",
+  "interface_identity": "626dfd31e338f780f3f2398e86fd5411b9cf67abaa0f12f1e8981490a5cc67d6",
   "libraries": [
     "../../mncs-language/library"
   ],
