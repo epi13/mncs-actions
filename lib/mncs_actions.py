@@ -1117,80 +1117,10 @@ def build_evidence_manifest(
 #     (evidence insufficient for PASS; human/policy review outstanding).
 #   The native outcome, severity, and findings are preserved verbatim in
 #   the check summary/unresolved so nothing is hidden.
-#
-# FAIL vs NOT_ESTABLISHED: a well-formed domain report establishing a
-# negative (blocked, structurally-invalid artifact, identity mismatch on
-# an otherwise-passing claim) is FAIL -- a valid negative claim.  A
-# missing/unreadable report, a report without an outcome, or a
-# self-contradictory report (pass + structurally invalid, invalid +
-# structurally valid) establishes NO claim: the adapter emits nothing and
-# run-check records NOT_ESTABLISHED (INVALID), never a fabricated verdict.
-RIGHTS_PASS = {"pass"}
-RIGHTS_FAIL = {"blocked", "invalid"}
-RIGHTS_UNKNOWN = {"pass-with-findings", "review-required", "unknown"}
-
-
-def map_rights_outcome(outcome: str) -> str:
-    normalized = (outcome or "").strip().lower()
-    if normalized in RIGHTS_PASS:
-        return "PASS"
-    if normalized in RIGHTS_FAIL:
-        return "FAIL"
-    if normalized in RIGHTS_UNKNOWN:
-        return "UNKNOWN"
-    # Unrecognized vocabulary is not PASS.  Preserve the gap explicitly.
-    return "UNKNOWN"
-
-
-def classify_rights_report(report: Any) -> Tuple[Optional[str], List[str], Optional[str]]:
-    """Classify a native ``mncs-rp validate`` report for check projection.
-
-    Returns (verdict, unresolved, error).  ``error`` non-None means the
-    report establishes no claim: the caller must emit no check-result so
-    the execution layer records NOT_ESTABLISHED (INVALID) instead of
-    fabricating PASS/FAIL/UNKNOWN.
-
-    Rules (see docs/adapters.md):
-    - outcome missing/non-string/empty -> error (malformed report).
-    - pass + structural_valid False -> error (self-contradictory).
-    - invalid + structural_valid True -> error (self-contradictory).
-    - pass + identity mismatch (False) -> FAIL (binding failure is a
-      valid negative; tampering is Fail, never a pass).
-    - unrecognized non-empty outcome -> UNKNOWN with a drift note (never
-      PASS), so vocabulary growth stays visible without breaking.
-    """
-    unresolved: List[str] = []
-    if not isinstance(report, dict):
-        return None, [], "rights report must be a JSON object"
-    outcome = report.get("outcome")
-    if not isinstance(outcome, str) or not outcome.strip():
-        return None, [], "rights report has no outcome (malformed report)"
-    normalized = outcome.strip().lower()
-    structural_valid = report.get("structural_valid")
-    identity_matches = report.get("manifest_identity_matches")
-    if normalized == "pass" and structural_valid is False:
-        return None, [], "rights report claims pass for a structurally invalid manifest"
-    if normalized == "invalid" and structural_valid is True:
-        return None, [], "rights report claims invalid for a structurally valid manifest"
-    if normalized in RIGHTS_PASS:
-        verdict = "PASS"
-    elif normalized in RIGHTS_FAIL:
-        verdict = "FAIL"
-    else:
-        verdict = "UNKNOWN"
-        if normalized not in RIGHTS_UNKNOWN:
-            unresolved.append(
-                f"rights outcome {outcome!r} unrecognized; treated as UNKNOWN (vocabulary drift)"
-            )
-    if identity_matches is False:
-        if verdict == "PASS":
-            verdict = "FAIL"
-            unresolved.append(
-                "manifest identity mismatch: binding failure downgrades pass to FAIL"
-            )
-        else:
-            unresolved.append("manifest identity mismatch")
-    return verdict, unresolved, None
+# Rights & provenance report classification is owned canonically by
+# `mncs_rights_provenance.check_projection` (`classify_report` /
+# `project_report_to_check`). Duplicate host logic (`classify_rights_report` /
+# `map_rights_outcome`) was retired in Rights & Provenance Phase V-C.
 
 
 CONFORMANCE_REPORT_SCHEMA = "mncs.conformance-report/1"

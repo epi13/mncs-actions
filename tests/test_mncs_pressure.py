@@ -53,7 +53,14 @@ def test_rights_projection_arms_match_host():
     assert re.search(r"Status\.FAIL\s*=>\s*Status\.FAIL", text), (
         "FAIL carriage arm missing"
     )
-    # Host agrees arm by arm (classify without identity/coherence twists).
+    # Authoritative rights_provenance.check_projection agrees arm by arm.
+    for _p in REPO.parents[:4]:
+        _rp_src = _p / "mncs-rights-provenance" / "src"
+        if _rp_src.is_dir() and str(_rp_src) not in sys.path:
+            sys.path.insert(0, str(_rp_src))
+            break
+    from mncs_rights_provenance import check_projection as rp_check
+
     host = {
         "pass": "PASS",
         "blocked": "FAIL",
@@ -63,10 +70,10 @@ def test_rights_projection_arms_match_host():
         "unknown": "UNKNOWN",
     }
     for outcome, verdict in host.items():
-        got, _, error = lib.classify_rights_report({"outcome": outcome})
+        got, _, error = rp_check.classify_report({"outcome": outcome})
         assert error is None
         assert got == verdict, outcome
-    got, unresolved, error = lib.classify_rights_report({"outcome": "future-x"})
+    got, unresolved, error = rp_check.classify_report({"outcome": "future-x"})
     assert error is None and got == "UNKNOWN" and unresolved
 
 
