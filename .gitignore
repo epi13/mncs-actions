@@ -16,3 +16,6 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# Transient native-application cache
+native-applications/.mncs/cache/
