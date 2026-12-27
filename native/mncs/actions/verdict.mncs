@@ -1,0 +1,276 @@
+mncs 0.19;
+
+// mncs.actions.verdict.v1 — canonical verification verdicts, claim status,
+// path safety, revision coherence, and `verify` / `run-check` gate semantics.
+//
+// Preserves the exact public contracts of `actions/verify` and `actions/run-check`:
+// - Distinct PASS (1), FAIL (2), UNKNOWN (3), INVALID (4) verdicts.
+// - Distinct ESTABLISHED (1) vs NOT_ESTABLISHED (2) claim status.
+// - Execution receipts are ALWAYS required, even when no claim is established.
+// - Path traversal and absolute paths are refused fail-closed.
+// - Revision tokens must be 40-char lowercase hex SHAs; explicit vs binding
+//   disagreement fails closed.
+module mncs.actions.verdict.v1;
+
+use mncs.std.sha256.v1 as sha256;
+use mncs.std.hex.v1 as hex;
+
+// Verdict codes:
+// 1 = PASS
+// 2 = FAIL
+// 3 = UNKNOWN
+// 4 = INVALID
+
+// Claim status codes:
+// 1 = ESTABLISHED
+// 2 = NOT_ESTABLISHED
+
+record RevisionCheckResult {
+    valid: bool,
+    // 0 = ok, 1 = wrong_length, 2 = non_hex_or_uppercase, 3 = binding_mismatch, 4 = missing_both
+    reason_code: u64
+}
+
+record VerifyGateInput {
+    result_present: bool,
+    result_schema_valid: bool,
+    // 1=PASS, 2=FAIL, 3=UNKNOWN, 4=INVALID
+    reported_verdict: u64,
+    command_exit_code: i64,
+    fail_on_unknown: bool,
+    evidence_dir_safe: bool,
+    result_path_safe: bool
+}
+
+record VerifyGateOutcome {
+    // 1=PASS, 2=FAIL, 3=UNKNOWN, 4=INVALID
+    verdict: u64,
+    // 1=ESTABLISHED, 2=NOT_ESTABLISHED
+    claim_status: u64,
+    receipt_required: bool,
+    manifest_emitted: bool,
+    // 0 = pass, 1 = gate failure, 2 = invalid/not_established
+    package_exit_code: i64,
+    gate_exit_code: i64,
+    // 0 = ok, 1 = unsafe_path, 2 = missing_result, 3 = invalid_schema,
+    // 4 = command_failed, 5 = verdict_fail, 6 = verdict_unknown_failed
+    reason_code: u64
+}
+
+record RunCheckInput {
+    result_present: bool,
+    result_schema_valid: bool,
+    reported_verdict: u64,
+    command_exit_code: i64,
+    expected_id_present: bool,
+    id_matches: bool,
+    expected_provider_present: bool,
+    provider_matches: bool,
+    evidence_dir_safe: bool,
+    result_path_safe: bool
+}
+
+record RunCheckOutcome {
+    verdict: u64,
+    claim_status: u64,
+    receipt_required: bool,
+    manifest_emitted: bool,
+    // Unlike verify, ESTABLISHED FAIL/UNKNOWN exits 0 so aggregate decides the boundary;
+    // NOT_ESTABLISHED exits 2.
+    exit_code: i64,
+    // 0 = ok, 1 = unsafe_path, 2 = missing_result, 3 = invalid_schema,
+    // 4 = id_mismatch, 5 = provider_mismatch
+    reason_code: u64
+}
+
+record PathScanState {
+    ok: bool,
+    seg_len: u64,
+    seg_dots: u64
+}
+
+// Validate a relative path against traversal, absolute root, backslash, and NUL.
+fn is_safe_relative_path(path: [byte; up_to 256]) -> (result: bool) {
+    if path.len == 0 {
+        return false;
+    }
+    // Reject leading '/' (47) or '\' (92)
+    if path[0] == 47 || path[0] == 92 {
+        return false;
+    }
+    iterate i over path carrying st: PathScanState = PathScanState { ok: true, seg_len: 0, seg_dots: 0 } {
+        let ch: byte = path[i];
+        let bad_char: bool = ch == 0 || ch == 92 || ch == 10 || ch == 13;
+        let is_slash: bool = ch == 47;
+        let seg_is_dotdot: bool = st.seg_len == 2 && st.seg_dots == 2;
+        let next_ok: bool = st.ok && !bad_char && !(is_slash && seg_is_dotdot);
+        let next_seg_len: u64 = select(is_slash, 0, st.seg_len +% 1);
+        let next_seg_dots: u64 = select(is_slash, 0, select(ch == 46, st.seg_dots +% 1, st.seg_dots));
+        next st = PathScanState { ok: next_ok, seg_len: next_seg_len, seg_dots: next_seg_dots };
+    }
+    if !st.ok {
+        return false;
+    }
+    // Reject trailing ".." segment
+    if st.seg_len == 2 && st.seg_dots == 2 {
+        return false;
+    }
+    return true;
+}
+
+fn is_lower_hex_byte(ch: byte) -> (result: bool) {
+    return (ch >= 48 && ch <= 57) || (ch >= 97 && ch <= 102);
+}
+
+// Validate a 40-character lowercase hexadecimal Git SHA revision token.
+fn check_revision_token(token: [byte; up_to 64]) -> (result: RevisionCheckResult) {
+    if token.len != 40 {
+        return RevisionCheckResult { valid: false, reason_code: 1 };
+    }
+    iterate i over token carrying ok: bool = true {
+        next ok = ok && is_lower_hex_byte(token[i]);
+    }
+    if !ok {
+        return RevisionCheckResult { valid: false, reason_code: 2 };
+    }
+    return RevisionCheckResult { valid: true, reason_code: 0 };
+}
+
+fn tokens_equal(a: [byte; up_to 64], b: [byte; up_to 64]) -> (result: bool) {
+    if a.len != b.len {
+        return false;
+    }
+    iterate i over a carrying same: bool = true {
+        next same = same && a[i] == b[i];
+    }
+    return same;
+}
+
+// Resolve implementation revision: explicit input and revision-binding.json must agree
+// when both are present; if only one is present it must be a valid 40-char lowercase SHA.
+fn resolve_implementation_revision(
+    explicit_rev: [byte; up_to 64],
+    binding_rev: [byte; up_to 64]
+) -> (result: RevisionCheckResult) {
+    let has_exp: bool = explicit_rev.len > 0;
+    let has_bind: bool = binding_rev.len > 0;
+    if !has_exp && !has_bind {
+        return RevisionCheckResult { valid: false, reason_code: 4 };
+    }
+    if has_exp {
+        let exp_chk: RevisionCheckResult = check_revision_token(explicit_rev);
+        if !exp_chk.valid {
+            return exp_chk;
+        }
+    }
+    if has_bind {
+        let bind_chk: RevisionCheckResult = check_revision_token(binding_rev);
+        if !bind_chk.valid {
+            return bind_chk;
+        }
+    }
+    if has_exp && has_bind && !tokens_equal(explicit_rev, binding_rev) {
+        return RevisionCheckResult { valid: false, reason_code: 3 };
+    }
+    return RevisionCheckResult { valid: true, reason_code: 0 };
+}
+
+// Canonical digest helper over bounded canonical bytes.
+fn canonical_digest_hex(payload: [byte; up_to 1024]) -> (result: [byte; 64]) {
+    let raw: [byte; 32] = sha256.digest_standard(payload);
+    return hex.encode_digest_64(raw);
+}
+
+// Evaluate `actions/verify` packaging and gate semantics.
+fn evaluate_verify_gate(input: VerifyGateInput) -> (result: VerifyGateOutcome) {
+    if !input.evidence_dir_safe || !input.result_path_safe {
+        return VerifyGateOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, package_exit_code: 2, gate_exit_code: 1, reason_code: 1
+        };
+    }
+    if !input.result_present {
+        return VerifyGateOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, package_exit_code: 2, gate_exit_code: 1, reason_code: 2
+        };
+    }
+    let valid_verdict: bool = input.reported_verdict == 1
+        || input.reported_verdict == 2
+        || input.reported_verdict == 3;
+    if !input.result_schema_valid || !valid_verdict {
+        return VerifyGateOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, package_exit_code: 2, gate_exit_code: 1, reason_code: 3
+        };
+    }
+    // Valid claim is ESTABLISHED -> manifest emitted and package exits 0.
+    // Gate still enforces non-zero command exit code and verdict policy.
+    if input.command_exit_code != 0 {
+        return VerifyGateOutcome {
+            verdict: input.reported_verdict, claim_status: 1, receipt_required: true,
+            manifest_emitted: true, package_exit_code: 0, gate_exit_code: 1, reason_code: 4
+        };
+    }
+    if input.reported_verdict == 1 {
+        return VerifyGateOutcome {
+            verdict: 1, claim_status: 1, receipt_required: true,
+            manifest_emitted: true, package_exit_code: 0, gate_exit_code: 0, reason_code: 0
+        };
+    }
+    if input.reported_verdict == 2 {
+        return VerifyGateOutcome {
+            verdict: 2, claim_status: 1, receipt_required: true,
+            manifest_emitted: true, package_exit_code: 0, gate_exit_code: 1, reason_code: 5
+        };
+    }
+    // reported_verdict == 3 (UNKNOWN)
+    let gate_code: i64 = select(input.fail_on_unknown, 1, 0);
+    let reason: u64 = select(input.fail_on_unknown, 6, 0);
+    return VerifyGateOutcome {
+        verdict: 3, claim_status: 1, receipt_required: true,
+        manifest_emitted: true, package_exit_code: 0, gate_exit_code: gate_code, reason_code: reason
+    };
+}
+
+// Evaluate `actions/run-check` packaging semantics.
+fn evaluate_run_check(input: RunCheckInput) -> (result: RunCheckOutcome) {
+    if !input.evidence_dir_safe || !input.result_path_safe {
+        return RunCheckOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, exit_code: 2, reason_code: 1
+        };
+    }
+    if !input.result_present {
+        return RunCheckOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, exit_code: 2, reason_code: 2
+        };
+    }
+    let valid_verdict: bool = input.reported_verdict == 1
+        || input.reported_verdict == 2
+        || input.reported_verdict == 3;
+    if !input.result_schema_valid || !valid_verdict {
+        return RunCheckOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, exit_code: 2, reason_code: 3
+        };
+    }
+    if input.expected_id_present && !input.id_matches {
+        return RunCheckOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, exit_code: 2, reason_code: 4
+        };
+    }
+    if input.expected_provider_present && !input.provider_matches {
+        return RunCheckOutcome {
+            verdict: 4, claim_status: 2, receipt_required: true,
+            manifest_emitted: false, exit_code: 2, reason_code: 5
+        };
+    }
+    // Valid check claim ESTABLISHED -> exit 0 so aggregate decides the boundary.
+    return RunCheckOutcome {
+        verdict: input.reported_verdict, claim_status: 1, receipt_required: true,
+        manifest_emitted: true, exit_code: 0, reason_code: 0
+    };
+}

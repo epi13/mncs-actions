@@ -1,0 +1,19 @@
+{
+  "schema_version": "mncs.compiled-native-artifact-cache/1",
+  "key_identity": "sha256:34caf437f08b2defacd85da66fbe77350aedaab2e48f657ef3b5f71821eb5e3b",
+  "key": {
+    "schema_version": "mncs.compiled-native-artifact-cache/1",
+    "source_identity": "sha256:902a4284e412bcf521314110021d50d77edc6ae648211a8263e0866f8d615398",
+    "source_locator": "/home/epi13/Documents/Projects/mncs-actions/.worktrees/gen10-native-convergence/programs/mncs_actions_cli.mncs",
+    "library_identity": "sha256:6737cb025ff592421d54278c4703094c36553a8e3c8b1618ca81e3aff404121a",
+    "compiler_identity": "mncs:compiler:compiler:f862227638ca7fbc716123d8378cddfef4f76a9ef10ab0e99cc791e65207e45d:48e997768e2644ddc50bb0374f8cdd84e989d62127dc71a0a30e1aba610b7dd7",
+    "compiler_inventory_identity": "sha256:2d431419bf6c924955d164f599cdbb7f8339c61577ffb8249823afd205f707c8",
+    "language_profile_identity": "sha256:f1aa7b4f24ba1de4527c92b58ab79982c2d3d0d0033d750dbea813312590b978",
+    "backend_identity": "mncs-research-bytecode:0.1",
+    "grant_identity": "sha256:00e149988c6d9b583355eaac4ee9f9a95b1794b4e5b889f19d75312769656cb3",
+    "interface_identity": null
+  },
+  "artifact_identity": "mncs:compiler:backend-artifact:31630ca8d09b9e1087e70b2313a164bd933dac31c6a54cb7c3785ad5a714d1c4",
+  "artifact_sha256": "6df28c8cf7286f4b149fcb9b3ec77d8b1c0f7ea9c64696211a5ce6af48be2d20",
+  "payload_sha256": "77c7f52a9e4f12d08b63fa4ddb587f9c5fb9017652236cbfa944951f21bd64f6"
+}

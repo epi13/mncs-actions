@@ -1,22 +1,6 @@
 {
   "schema_version": "mncs.native-userland-allowlist/1",
   "repository_id": "mncs-actions",
-  "canonical_status": "native_canonical",
-  "entries": [
-    {
-      "path": "scripts/selective_family_verify.py",
-      "class": "transport_and_compatibility_oracle",
-      "reason": "It remains an explicit compatibility adapter for provider/process supervision, external plan/graph/evidence decoding, and receipt-file publication; native family semantics are canonical and this adapter is not an authority."
-    },
-    {
-      "path": "actions/mncs-test/test.sh",
-      "class": "external_adapter",
-      "reason": "GitHub composite-action transport remains external; it passes the verification-plan file directly to native mncs-test."
-    },
-    {
-      "path": "lib/*.py",
-      "class": "compatibility_oracle",
-      "reason": "Existing Python contract and evidence helpers remain available for parity and external interoperability until their native consumers take ownership."
-    }
-  ]
+  "canonical_status": "native_pure_gen10",
+  "entries": []
 }

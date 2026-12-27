@@ -1,0 +1,229 @@
+mncs 0.19;
+
+// mncs.actions.aggregate.v1 — deterministic check-result aggregation algebra.
+//
+// Preserves the exact public contract of `actions/aggregate`:
+// - Dominance: required FAIL -> FAIL; else required UNKNOWN/missing -> UNKNOWN;
+//   else all required PASS -> PASS.
+// - Optional FAIL/UNKNOWN stays visible in `unresolved_count` without deciding
+//   the boundary.
+// - Strict membership rejects any supplied check whose ID is not declared in
+//   `required` or `optional` -> INVALID / NOT_ESTABLISHED.
+// - Duplicate supplied check IDs, malformed checks, empty required declarations,
+//   or overlapping required/optional declarations fail closed as INVALID.
+// - Implementation revision agreement is enforced before establishing a claim.
+module mncs.actions.aggregate.v1;
+
+use mncs.actions.verdict.v1 as v;
+
+record CheckEntry {
+    check_id_hash: u64,
+    // 1=PASS, 2=FAIL, 3=UNKNOWN, 4=INVALID
+    verdict: u64,
+    schema_valid: bool
+}
+
+record AggregateRequest {
+    required_ids: [u64; up_to 32],
+    optional_ids: [u64; up_to 32],
+    supplied: [CheckEntry; up_to 64],
+    strict_membership: bool,
+    fail_on_unknown: bool,
+    evidence_dir_safe: bool,
+    revision_valid: bool
+}
+
+record AggregateOutcome {
+    // 1=PASS, 2=FAIL, 3=UNKNOWN, 4=INVALID
+    verdict: u64,
+    // 1=ESTABLISHED, 2=NOT_ESTABLISHED
+    claim_status: u64,
+    required_total: u64,
+    required_passed: u64,
+    required_failed: u64,
+    required_unknown: u64,
+    required_missing: u64,
+    optional_unresolved: u64,
+    undeclared_count: u64,
+    duplicate_count: u64,
+    invalid_check_count: u64,
+    gate_exit_code: i64,
+    // 0=ok, 1=unsafe_path, 2=invalid_revision, 3=empty_required, 4=overlap_decl,
+    // 5=duplicate_check, 6=invalid_check, 7=strict_undeclared, 8=required_fail,
+    // 9=required_unknown_or_missing
+    reason_code: u64
+}
+
+fn contains_id_32(list: [u64; up_to 32], target: u64) -> (result: bool) {
+    iterate i over list carrying found: bool = false {
+        next found = found || (list[i] == target);
+    }
+    return found;
+}
+
+fn has_overlap(req: [u64; up_to 32], opt: [u64; up_to 32]) -> (result: bool) {
+    iterate i over req carrying overlap: bool = false {
+        next overlap = overlap || contains_id_32(opt, req[i]);
+    }
+    return overlap;
+}
+
+fn count_occurrences(supplied: [CheckEntry; up_to 64], target: u64) -> (result: u64) {
+    iterate i over supplied carrying c: u64 = 0 {
+        next c = c +% select(supplied[i].check_id_hash == target, 1, 0);
+    }
+    return c;
+}
+
+fn lookup_verdict(supplied: [CheckEntry; up_to 64], target: u64) -> (result: u64) {
+    // Returns 0 if not found, else the supplied verdict (1..4).
+    iterate i over supplied carrying found: u64 = 0 {
+        let match_here: bool = supplied[i].check_id_hash == target;
+        next found = select(match_here, supplied[i].verdict, found);
+    }
+    return found;
+}
+
+record SuppliedScan {
+    invalid_cnt: u64,
+    dup_cnt: u64,
+    undecl_cnt: u64
+}
+
+record RequiredScan {
+    r_pass: u64,
+    r_fail: u64,
+    r_unk: u64,
+    r_miss: u64
+}
+
+fn evaluate_aggregate(req: AggregateRequest) -> (result: AggregateOutcome) {
+    if !req.evidence_dir_safe {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: req.required_ids.len, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: 0, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 1
+        };
+    }
+    if !req.revision_valid {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: req.required_ids.len, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: 0, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 2
+        };
+    }
+    if req.required_ids.len == 0 {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: 0, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: 0, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 3
+        };
+    }
+    if has_overlap(req.required_ids, req.optional_ids) {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: req.required_ids.len, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: 0, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 4
+        };
+    }
+
+    // Scan supplied entries for schema validity, duplicates, and undeclared membership.
+    iterate i over req.supplied
+        carrying sc: SuppliedScan = SuppliedScan { invalid_cnt: 0, dup_cnt: 0, undecl_cnt: 0 }
+    {
+        let entry: CheckEntry = req.supplied[i];
+        let v_ok: bool = entry.schema_valid
+            && (entry.verdict == 1 || entry.verdict == 2 || entry.verdict == 3);
+        let occ: u64 = count_occurrences(req.supplied, entry.check_id_hash);
+        let in_req: bool = contains_id_32(req.required_ids, entry.check_id_hash);
+        let in_opt: bool = contains_id_32(req.optional_ids, entry.check_id_hash);
+        next sc = SuppliedScan {
+            invalid_cnt: sc.invalid_cnt +% select(!v_ok, 1, 0),
+            dup_cnt: sc.dup_cnt +% select(occ > 1, 1, 0),
+            undecl_cnt: sc.undecl_cnt +% select(!in_req && !in_opt, 1, 0)
+        };
+    }
+
+    if sc.invalid_cnt > 0 {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: req.required_ids.len, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: sc.undecl_cnt, duplicate_count: sc.dup_cnt, invalid_check_count: sc.invalid_cnt,
+            gate_exit_code: 1, reason_code: 6
+        };
+    }
+    if sc.dup_cnt > 0 {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: req.required_ids.len, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: sc.undecl_cnt, duplicate_count: sc.dup_cnt, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 5
+        };
+    }
+    if req.strict_membership && sc.undecl_cnt > 0 {
+        return AggregateOutcome {
+            verdict: 4, claim_status: 2,
+            required_total: req.required_ids.len, required_passed: 0, required_failed: 0,
+            required_unknown: 0, required_missing: 0, optional_unresolved: 0,
+            undeclared_count: sc.undecl_cnt, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 7
+        };
+    }
+
+    // Evaluate required checks.
+    iterate i over req.required_ids
+        carrying rc: RequiredScan = RequiredScan { r_pass: 0, r_fail: 0, r_unk: 0, r_miss: 0 }
+    {
+        let lv: u64 = lookup_verdict(req.supplied, req.required_ids[i]);
+        next rc = RequiredScan {
+            r_pass: rc.r_pass +% select(lv == 1, 1, 0),
+            r_fail: rc.r_fail +% select(lv == 2, 1, 0),
+            r_unk: rc.r_unk +% select(lv == 3, 1, 0),
+            r_miss: rc.r_miss +% select(lv == 0, 1, 0)
+        };
+    }
+
+    // Evaluate optional checks (unresolved if FAIL, UNKNOWN, or missing).
+    iterate i over req.optional_ids carrying opt_unres: u64 = 0 {
+        let lv: u64 = lookup_verdict(req.supplied, req.optional_ids[i]);
+        next opt_unres = opt_unres +% select(lv != 1, 1, 0);
+    }
+
+    // Dominance algebra: required FAIL -> FAIL; else required UNKNOWN/missing -> UNKNOWN; else PASS.
+    if rc.r_fail > 0 {
+        return AggregateOutcome {
+            verdict: 2, claim_status: 1,
+            required_total: req.required_ids.len, required_passed: rc.r_pass, required_failed: rc.r_fail,
+            required_unknown: rc.r_unk, required_missing: rc.r_miss, optional_unresolved: opt_unres,
+            undeclared_count: sc.undecl_cnt, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: 1, reason_code: 8
+        };
+    }
+    if rc.r_unk > 0 || rc.r_miss > 0 {
+        let gate: i64 = select(req.fail_on_unknown, 1, 0);
+        return AggregateOutcome {
+            verdict: 3, claim_status: 1,
+            required_total: req.required_ids.len, required_passed: rc.r_pass, required_failed: 0,
+            required_unknown: rc.r_unk, required_missing: rc.r_miss, optional_unresolved: opt_unres,
+            undeclared_count: sc.undecl_cnt, duplicate_count: 0, invalid_check_count: 0,
+            gate_exit_code: gate, reason_code: 9
+        };
+    }
+    return AggregateOutcome {
+        verdict: 1, claim_status: 1,
+        required_total: req.required_ids.len, required_passed: rc.r_pass, required_failed: 0,
+        required_unknown: 0, required_missing: 0, optional_unresolved: opt_unres,
+        undeclared_count: sc.undecl_cnt, duplicate_count: 0, invalid_check_count: 0,
+        gate_exit_code: 0, reason_code: 0
+    };
+}

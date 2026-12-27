@@ -1,0 +1,117 @@
+mncs 0.19;
+
+module mncs.actions.tests.verdict_and_verify;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.verdict.v1 as v;
+
+fn valid_sha_a() -> (result: [byte; up_to 64]) {
+    // "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    return [
+        97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97,
+        97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97
+    ];
+}
+
+fn valid_sha_b() -> (result: [byte; up_to 64]) {
+    // "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    return [
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98,
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98
+    ];
+}
+
+test path_safety_and_revision_coherence() -> (result: TestResult) {
+    // Safe relative paths
+    let ok1: bool = v.is_safe_relative_path([46, 109, 110, 99, 115, 47, 101, 118]); // ".mncs/ev"
+    // Unsafe: empty, absolute, traversal, trailing .., backslash
+    let bad_empty: bool = !v.is_safe_relative_path([]);
+    let bad_abs: bool = !v.is_safe_relative_path([47, 101, 116, 99]); // "/etc"
+    let bad_trav: bool = !v.is_safe_relative_path([46, 46, 47, 120]); // "../x"
+    let bad_mid: bool = !v.is_safe_relative_path([97, 47, 46, 46, 47, 98]); // "a/../b"
+    let bad_end: bool = !v.is_safe_relative_path([97, 47, 46, 46]); // "a/.."
+    let bad_bs: bool = !v.is_safe_relative_path([97, 92, 98]); // "a\b"
+
+    // Revision coherence
+    let sha_a: [byte; up_to 64] = valid_sha_a();
+    let sha_b: [byte; up_to 64] = valid_sha_b();
+    let rev_ok: v.RevisionCheckResult = v.resolve_implementation_revision(sha_a, sha_a);
+    let rev_mismatch: v.RevisionCheckResult = v.resolve_implementation_revision(sha_a, sha_b);
+    let rev_short: v.RevisionCheckResult = v.check_revision_token([97, 97, 97]);
+    let rev_missing: v.RevisionCheckResult = v.resolve_implementation_revision([], []);
+
+    return from_assertion(equals_bool(
+        true,
+        ok1 && bad_empty && bad_abs && bad_trav && bad_mid && bad_end && bad_bs
+            && rev_ok.valid && !rev_mismatch.valid && rev_mismatch.reason_code == 3
+            && !rev_short.valid && rev_short.reason_code == 1
+            && !rev_missing.valid && rev_missing.reason_code == 4,
+        60101
+    ));
+}
+
+test verify_and_run_check_gates() -> (result: TestResult) {
+    // verify PASS
+    let v_pass: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 1,
+        command_exit_code: 0, fail_on_unknown: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    // verify FAIL
+    let v_fail: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 2,
+        command_exit_code: 0, fail_on_unknown: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    // verify UNKNOWN with fail_on_unknown=true vs false
+    let v_unk_strict: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 3,
+        command_exit_code: 0, fail_on_unknown: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    let v_unk_allow: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 3,
+        command_exit_code: 0, fail_on_unknown: false,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    // verify missing result -> NOT_ESTABLISHED, INVALID, receipt still required
+    let v_missing: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: false, result_schema_valid: false, reported_verdict: 0,
+        command_exit_code: 0, fail_on_unknown: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    // verify non-zero command exit code fails gate even if reported PASS
+    let v_nonzero: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 1,
+        command_exit_code: 1, fail_on_unknown: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+
+    // run-check: ESTABLISHED FAIL still exits 0 so aggregate decides; id mismatch exits 2
+    let rc_fail: v.RunCheckOutcome = v.evaluate_run_check(v.RunCheckInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 2,
+        command_exit_code: 1, expected_id_present: true, id_matches: true,
+        expected_provider_present: true, provider_matches: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    let rc_mismatch: v.RunCheckOutcome = v.evaluate_run_check(v.RunCheckInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 1,
+        command_exit_code: 0, expected_id_present: true, id_matches: false,
+        expected_provider_present: false, provider_matches: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+
+    return from_assertion(equals_bool(
+        true,
+        v_pass.verdict == 1 && v_pass.claim_status == 1 && v_pass.gate_exit_code == 0 && v_pass.manifest_emitted
+            && v_fail.verdict == 2 && v_fail.claim_status == 1 && v_fail.gate_exit_code == 1
+            && v_unk_strict.verdict == 3 && v_unk_strict.gate_exit_code == 1
+            && v_unk_allow.verdict == 3 && v_unk_allow.gate_exit_code == 0
+            && v_missing.verdict == 4 && v_missing.claim_status == 2 && v_missing.receipt_required && !v_missing.manifest_emitted
+            && v_nonzero.gate_exit_code == 1 && v_nonzero.reason_code == 4
+            && rc_fail.verdict == 2 && rc_fail.claim_status == 1 && rc_fail.exit_code == 0
+            && rc_mismatch.verdict == 4 && rc_mismatch.claim_status == 2 && rc_mismatch.exit_code == 2,
+        60102
+    ));
+}

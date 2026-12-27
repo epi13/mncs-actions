@@ -1,0 +1,153 @@
+mncs 0.19;
+
+// mncs.actions.badge.v1 — deterministic, evidence-derived badge projection.
+//
+// Preserves the exact contract of `actions/render-badge` and `AGENTS.md` §6:
+// - Badges derive strictly from validated evidence; hand-edited or unbacked
+//   green badges are refused.
+// - Verdict projection: PASS -> passing (#2ea043), FAIL -> failing (#cf222e),
+//   UNKNOWN -> unknown (#bf8700), INVALID/other -> invalid (#6e7781).
+// - Revision-bound promotion: a badge is current only when its subject commit
+//   matches the current HEAD revision and its claim status is ESTABLISHED with
+//   non-zero aggregate and manifest digests.
+// - Proof level must never overstate what was proven (compile vs execution,
+//   emulated vs physical).
+module mncs.actions.badge.v1;
+
+use mncs.actions.verdict.v1 as v;
+
+// Badge state codes:
+// 1 = passing
+// 2 = failing
+// 3 = unknown
+// 4 = invalid
+
+// Proof level codes (ordered):
+// 0 = none
+// 1 = compile_only
+// 2 = emulated_execution
+// 3 = native_single_host
+// 4 = multi_host_device_class
+
+record BadgePromotionInput {
+    label: [byte; up_to 64],
+    // 1=PASS, 2=FAIL, 3=UNKNOWN, 4=INVALID
+    verdict: u64,
+    // 1=ESTABLISHED, 2=NOT_ESTABLISHED
+    claim_status: u64,
+    subject_commit: [byte; up_to 64],
+    current_head_commit: [byte; up_to 64],
+    has_aggregate_digest: bool,
+    has_manifest_digest: bool,
+    proven_level: u64,
+    claimed_level: u64
+}
+
+record BadgePromotionDecision {
+    admitted: bool,
+    // 1=passing, 2=failing, 3=unknown, 4=invalid
+    badge_state: u64,
+    current_for_head: bool,
+    // 0=ok, 1=invalid_label, 2=claim_not_established, 3=missing_digests,
+    // 4=invalid_commit_sha, 5=stale_commit_mismatch, 6=proof_level_overstated
+    reason_code: u64
+}
+
+// Label must be 1..64 printable ASCII bytes without XML special characters (< > & " ').
+fn validate_badge_label(label: [byte; up_to 64]) -> (result: bool) {
+    if label.len == 0 || label.len > 64 {
+        return false;
+    }
+    iterate i over label carrying ok: bool = true {
+        let ch: byte = label[i];
+        let printable: bool = ch >= 32 && ch <= 126;
+        let xml_special: bool = ch == 60 || ch == 62 || ch == 38 || ch == 34 || ch == 39;
+        next ok = ok && printable && !xml_special;
+    }
+    return ok;
+}
+
+// Project canonical verdict code to badge state code.
+fn project_badge_state(verdict: u64) -> (result: u64) {
+    return select(
+        verdict == 1, 1,
+        select(verdict == 2, 2, select(verdict == 3, 3, 4))
+    );
+}
+
+// Deterministic color code (hex RGB as 7 ASCII bytes, e.g. "#2ea043").
+fn badge_color(state: u64) -> (result: [byte; 7]) {
+    if state == 1 {
+        // "#2ea043"
+        return [35, 50, 101, 97, 48, 52, 51];
+    }
+    if state == 2 {
+        // "#cf222e"
+        return [35, 99, 102, 50, 50, 50, 101];
+    }
+    if state == 3 {
+        // "#bf8700"
+        return [35, 98, 102, 56, 55, 48, 48];
+    }
+    // "#6e7781"
+    return [35, 54, 101, 55, 55, 56, 49];
+}
+
+// Deterministic message word ("passing" | "failing" | "unknown" | "invalid").
+fn badge_message(state: u64) -> (result: [byte; up_to 16]) {
+    if state == 1 {
+        return [112, 97, 115, 115, 105, 110, 103];
+    }
+    if state == 2 {
+        return [102, 97, 105, 108, 105, 110, 103];
+    }
+    if state == 3 {
+        return [117, 110, 107, 110, 111, 119, 110];
+    }
+    return [105, 110, 118, 97, 108, 105, 100];
+}
+
+// Validate evidence-driven badge promotion and current-revision binding.
+fn evaluate_badge_promotion(input: BadgePromotionInput) -> (result: BadgePromotionDecision) {
+    if !validate_badge_label(input.label) {
+        return BadgePromotionDecision {
+            admitted: false, badge_state: 4, current_for_head: false, reason_code: 1
+        };
+    }
+    if input.claim_status != 1 {
+        return BadgePromotionDecision {
+            admitted: false, badge_state: 4, current_for_head: false, reason_code: 2
+        };
+    }
+    if !input.has_aggregate_digest || !input.has_manifest_digest {
+        return BadgePromotionDecision {
+            admitted: false, badge_state: 4, current_for_head: false, reason_code: 3
+        };
+    }
+    let subj_chk: v.RevisionCheckResult = v.check_revision_token(input.subject_commit);
+    let head_chk: v.RevisionCheckResult = v.check_revision_token(input.current_head_commit);
+    if !subj_chk.valid || !head_chk.valid {
+        return BadgePromotionDecision {
+            admitted: false, badge_state: 4, current_for_head: false, reason_code: 4
+        };
+    }
+    if input.claimed_level > input.proven_level {
+        return BadgePromotionDecision {
+            admitted: false, badge_state: 4, current_for_head: false, reason_code: 6
+        };
+    }
+    let matches_head: bool = v.tokens_equal(input.subject_commit, input.current_head_commit);
+    let state: u64 = project_badge_state(input.verdict);
+    if !matches_head {
+        // Stale revision: never claim current proof for HEAD.
+        return BadgePromotionDecision {
+            admitted: false, badge_state: state, current_for_head: false, reason_code: 5
+        };
+    }
+    return BadgePromotionDecision {
+        admitted: state != 4,
+        badge_state: state,
+        current_for_head: true,
+        reason_code: 0
+    };
+}

@@ -1,0 +1,224 @@
+mncs 0.19;
+
+// mncs.actions.providers.v1 — native provider contracts for `mncs-test`,
+// `mncs-debug`, semantic conformance, owner-provider classification, and
+// promotion claim validation.
+//
+// Preserves:
+// - `mncs-test` start-failure vs test verdict classification and `allow_unsupported`.
+// - `mncs-debug` strict separation between test verdicts and diagnostic evidence.
+// - Owner-authority vocabulary without duplicating semantic rules from owners.
+// - Promotion claim validation requiring matching boundary, repository, commit,
+//   established claim, and receipt/manifest digests.
+// - Distributed execution receipt enforcement (silent local fallback is a failure).
+module mncs.actions.providers.v1;
+
+use mncs.actions.verdict.v1 as v;
+
+// --- mncs-test provider semantics ---
+
+record MncsTestRunInput {
+    provider_started: bool,
+    timed_out: bool,
+    result_schema_valid: bool,
+    // 1=PASS, 2=FAIL, 3=UNKNOWN, 4=INVALID
+    reported_verdict: u64,
+    // 0=none, 1=unsupported_capability, 2=selection_empty, 3=runtime_error
+    classification: u64,
+    allow_unsupported: bool,
+    available_test_count: u64,
+    passed_count: u64
+}
+
+record MncsTestRunOutcome {
+    verdict: u64,
+    claim_status: u64,
+    // 0=ok, 1=start_failure, 2=timeout, 3=invalid_result, 4=unsupported_disallowed,
+    // 5=zero_tests_selected, 6=test_failed, 7=test_unknown
+    reason_code: u64,
+    gate_exit_code: i64
+}
+
+fn evaluate_mncs_test_run(input: MncsTestRunInput) -> (result: MncsTestRunOutcome) {
+    if !input.provider_started {
+        return MncsTestRunOutcome {
+            verdict: 3, claim_status: 1, reason_code: 1, gate_exit_code: 1
+        };
+    }
+    if input.timed_out {
+        return MncsTestRunOutcome {
+            verdict: 3, claim_status: 1, reason_code: 2, gate_exit_code: 1
+        };
+    }
+    if !input.result_schema_valid {
+        return MncsTestRunOutcome {
+            verdict: 4, claim_status: 2, reason_code: 3, gate_exit_code: 2
+        };
+    }
+    if input.classification == 1 {
+        let code: i64 = select(input.allow_unsupported, 0, 1);
+        return MncsTestRunOutcome {
+            verdict: 3, claim_status: 1,
+            reason_code: select(input.allow_unsupported, 0, 4),
+            gate_exit_code: code
+        };
+    }
+    if input.available_test_count == 0 {
+        return MncsTestRunOutcome {
+            verdict: 3, claim_status: 1, reason_code: 5, gate_exit_code: 1
+        };
+    }
+    if input.reported_verdict == 1 && input.passed_count == input.available_test_count {
+        return MncsTestRunOutcome {
+            verdict: 1, claim_status: 1, reason_code: 0, gate_exit_code: 0
+        };
+    }
+    if input.reported_verdict == 2 {
+        return MncsTestRunOutcome {
+            verdict: 2, claim_status: 1, reason_code: 6, gate_exit_code: 1
+        };
+    }
+    return MncsTestRunOutcome {
+        verdict: 3, claim_status: 1, reason_code: 7, gate_exit_code: 1
+    };
+}
+
+// --- mncs-debug provider semantics (verdict vs diagnostic separation) ---
+
+record MncsDebugRunInput {
+    // Original test verdict from mncs-test (1=PASS, 2=FAIL, 3=UNKNOWN)
+    test_verdict: u64,
+    // Capture policy: 1=none, 2=failure_only, 3=selected, 4=bounded, 5=diagnostic
+    capture_policy: u64,
+    debug_provider_started: bool,
+    witness_valid: bool,
+    captured_events: u64,
+    max_events: u64,
+    captured_value_bytes: u64,
+    max_value_bytes: u64
+}
+
+record MncsDebugRunOutcome {
+    // Test verdict is NEVER altered by diagnostic capture.
+    preserved_test_verdict: u64,
+    // Diagnostic check verdict: 1=PASS (captured/skipped cleanly), 3=UNKNOWN (provider/bounds issue)
+    diagnostic_verdict: u64,
+    witness_emitted: bool,
+    bounds_respected: bool,
+    // 0=ok, 1=skipped_on_pass, 2=provider_unavailable, 3=witness_invalid, 4=bounds_exceeded
+    reason_code: u64
+}
+
+fn evaluate_mncs_debug_run(input: MncsDebugRunInput) -> (result: MncsDebugRunOutcome) {
+    // Failure-only policy skips capture on PASS without failing.
+    if input.capture_policy == 2 && input.test_verdict == 1 {
+        return MncsDebugRunOutcome {
+            preserved_test_verdict: input.test_verdict,
+            diagnostic_verdict: 1,
+            witness_emitted: false,
+            bounds_respected: true,
+            reason_code: 1
+        };
+    }
+    if input.capture_policy == 1 {
+        return MncsDebugRunOutcome {
+            preserved_test_verdict: input.test_verdict,
+            diagnostic_verdict: 1,
+            witness_emitted: false,
+            bounds_respected: true,
+            reason_code: 0
+        };
+    }
+    if !input.debug_provider_started {
+        return MncsDebugRunOutcome {
+            preserved_test_verdict: input.test_verdict,
+            diagnostic_verdict: 3,
+            witness_emitted: false,
+            bounds_respected: true,
+            reason_code: 2
+        };
+    }
+    if !input.witness_valid {
+        return MncsDebugRunOutcome {
+            preserved_test_verdict: input.test_verdict,
+            diagnostic_verdict: 3,
+            witness_emitted: false,
+            bounds_respected: false,
+            reason_code: 3
+        };
+    }
+    let within_bounds: bool = input.captured_events <= input.max_events
+        && input.captured_value_bytes <= input.max_value_bytes;
+    if !within_bounds {
+        return MncsDebugRunOutcome {
+            preserved_test_verdict: input.test_verdict,
+            diagnostic_verdict: 3,
+            witness_emitted: false,
+            bounds_respected: false,
+            reason_code: 4
+        };
+    }
+    return MncsDebugRunOutcome {
+        preserved_test_verdict: input.test_verdict,
+        diagnostic_verdict: 1,
+        witness_emitted: true,
+        bounds_respected: true,
+        reason_code: 0
+    };
+}
+
+// --- Promotion claim & distributed execution receipt validation ---
+
+record PromotionClaimInput {
+    boundary_matches: bool,
+    repository_matches: bool,
+    subject_commit: [byte; up_to 64],
+    expected_commit: [byte; up_to 64],
+    aggregate_verdict: u64,
+    claim_status: u64,
+    has_evidence_manifest: bool,
+    has_execution_receipt: bool,
+    remote_requested: bool,
+    executed_remotely: bool,
+    receipt_has_host_identity: bool,
+    receipt_has_artifact_hash: bool
+}
+
+record PromotionClaimOutcome {
+    admitted: bool,
+    // 0=ok, 1=boundary_mismatch, 2=repo_mismatch, 3=commit_mismatch_or_invalid,
+    // 4=claim_not_established, 5=verdict_not_pass, 6=missing_evidence_or_receipt,
+    // 7=silent_local_fallback, 8=incomplete_receipt
+    reason_code: u64
+}
+
+fn validate_promotion_claim(input: PromotionClaimInput) -> (result: PromotionClaimOutcome) {
+    if !input.boundary_matches {
+        return PromotionClaimOutcome { admitted: false, reason_code: 1 };
+    }
+    if !input.repository_matches {
+        return PromotionClaimOutcome { admitted: false, reason_code: 2 };
+    }
+    let subj_ok: v.RevisionCheckResult = v.check_revision_token(input.subject_commit);
+    let exp_ok: v.RevisionCheckResult = v.check_revision_token(input.expected_commit);
+    if !subj_ok.valid || !exp_ok.valid || !v.tokens_equal(input.subject_commit, input.expected_commit) {
+        return PromotionClaimOutcome { admitted: false, reason_code: 3 };
+    }
+    if input.claim_status != 1 {
+        return PromotionClaimOutcome { admitted: false, reason_code: 4 };
+    }
+    if input.aggregate_verdict != 1 {
+        return PromotionClaimOutcome { admitted: false, reason_code: 5 };
+    }
+    if !input.has_evidence_manifest || !input.has_execution_receipt {
+        return PromotionClaimOutcome { admitted: false, reason_code: 6 };
+    }
+    if input.remote_requested && !input.executed_remotely {
+        // AGENTS.md §5: A requested remote run that silently fell back locally is a failure.
+        return PromotionClaimOutcome { admitted: false, reason_code: 7 };
+    }
+    if !input.receipt_has_host_identity || !input.receipt_has_artifact_hash {
+        return PromotionClaimOutcome { admitted: false, reason_code: 8 };
+    }
+    return PromotionClaimOutcome { admitted: true, reason_code: 0 };
+}

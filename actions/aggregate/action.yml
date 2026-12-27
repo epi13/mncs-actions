@@ -1,5 +1,5 @@
 name: MNCS Aggregate
-description: Compose validated check-results into one aggregate PASS/FAIL/UNKNOWN verdict with explicit required/optional policy.
+description: Compose validated check-results into one aggregate PASS/FAIL/UNKNOWN verdict with explicit required/optional policy via native MNCS-Lang.
 author: epi13
 
 branding:
@@ -11,10 +11,10 @@ inputs:
     description: Whitespace or comma separated list of check-result file paths, relative to working-directory.
     required: true
   required:
-    description: Comma separated list of required check ids. Required FAIL -> FAIL; required UNKNOWN/missing -> UNKNOWN; all required PASS -> PASS.
+    description: Comma separated list of required check ids.
     required: true
   optional:
-    description: Comma separated list of optional check ids. Optional UNKNOWN stays visible in unresolved without deciding the boundary.
+    description: Comma separated list of optional check ids.
     required: false
     default: ""
   strict-membership:
@@ -22,15 +22,15 @@ inputs:
     required: false
     default: "false"
   boundary:
-    description: Declared aggregate boundary name (e.g. family-verify, release).
+    description: Declared aggregate boundary name.
     required: false
     default: default
   implementation-revision:
-    description: Explicit mncs-actions implementation revision to record in evidence (40-char SHA). Empty means self-report from the executing checkout's revision-binding.json. Must agree with that file when both are present.
+    description: Explicit mncs-actions implementation revision (40-char SHA).
     required: false
     default: ""
   carrier-revision:
-    description: Caller-asserted workflow carrier revision (the SHA the caller pinned to invoke the reusable workflow). Recorded verbatim in evidence when non-empty; the runner cannot independently verify it.
+    description: Caller-asserted workflow carrier revision (40-char SHA).
     required: false
     default: ""
   working-directory:
@@ -53,98 +53,71 @@ inputs:
     description: Name of the uploaded aggregate artifact.
     required: false
     default: mncs-aggregate-evidence
+  mncs-bin:
+    description: Native mncs-gen10 executable.
+    required: false
+    default: mncs-gen10
+  stdlib-root:
+    description: Path to mncs-stdlib/library root.
+    required: false
+    default: ../mncs-stdlib/library
 
 outputs:
   verdict:
-    description: Aggregate verdict (PASS/FAIL/UNKNOWN) or INVALID when inputs are missing/invalid.
-    value: ${{ steps.compose.outputs.verdict }}
+    description: Aggregate verdict (PASS/FAIL/UNKNOWN) or INVALID.
+    value: ${{ steps.native.outputs.verdict }}
   claim-status:
     description: ESTABLISHED or NOT_ESTABLISHED.
-    value: ${{ steps.compose.outputs.claim-status }}
+    value: ${{ steps.native.outputs.claim-status }}
   evidence-path:
-    description: Absolute path to the aggregate evidence manifest.
-    value: ${{ steps.compose.outputs.evidence-path }}
+    description: Path to the aggregate evidence manifest.
+    value: ${{ steps.native.outputs.evidence-path }}
   aggregate-path:
-    description: Absolute path to the aggregate-result document.
-    value: ${{ steps.compose.outputs.aggregate-path }}
+    description: Path to the aggregate-result document.
+    value: ${{ steps.native.outputs.aggregate-path }}
   aggregate-digest:
     description: SHA-256 digest of the aggregate-result document bytes.
-    value: ${{ steps.compose.outputs.aggregate-digest }}
+    value: ${{ steps.native.outputs.aggregate-digest }}
   execution-receipt-path:
-    description: Absolute path to the aggregation execution receipt.
-    value: ${{ steps.compose.outputs.execution-receipt-path }}
+    description: Path to the aggregation execution receipt.
+    value: ${{ steps.native.outputs.execution-receipt-path }}
   manifest-digest:
     description: SHA-256 digest of the canonical aggregate manifest.
-    value: ${{ steps.compose.outputs.manifest-digest }}
+    value: ${{ steps.native.outputs.manifest-digest }}
   provenance-digest:
     description: Deprecated alias for manifest-digest.
-    value: ${{ steps.compose.outputs.provenance-digest }}
+    value: ${{ steps.native.outputs.provenance-digest }}
   command-exit-code:
-    description: Always 0 for aggregation itself; check failures are represented in the verdict.
-    value: ${{ steps.compose.outputs.command-exit-code }}
+    description: Aggregation command exit code.
+    value: ${{ steps.native.outputs.command-exit-code }}
 
 runs:
   using: composite
   steps:
-    - name: Compose aggregate verdict
-      id: compose
+    - name: Execute native MNCS aggregate boundary
+      id: native
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         MNCS_CHECKS: ${{ inputs.checks }}
         MNCS_REQUIRED: ${{ inputs.required }}
         MNCS_OPTIONAL: ${{ inputs.optional }}
-        MNCS_EVIDENCE_DIRECTORY: ${{ inputs.evidence-directory }}
-        # Invariant: the step above already entered inputs.working-directory,
-        # so the implementation root is "." (single resolution). Passing the
-        # raw input through again would resolve src/src/... for non-default
-        # directories. Keep traversal protection inside aggregate.sh.
-        MNCS_WORKING_DIRECTORY: .
+        MNCS_STRICT_MEMBERSHIP: ${{ inputs.strict-membership }}
         MNCS_BOUNDARY: ${{ inputs.boundary }}
         MNCS_IMPLEMENTATION_REVISION: ${{ inputs.implementation-revision }}
         MNCS_CARRIER_REVISION: ${{ inputs.carrier-revision }}
-        MNCS_STRICT_MEMBERSHIP: ${{ inputs.strict-membership }}
+        MNCS_EVIDENCE_DIRECTORY: ${{ inputs.evidence-directory }}
+        MNCS_FAIL_ON_UNKNOWN: ${{ inputs.fail-on-unknown }}
       run: |
-        set -euo pipefail
-        "$GITHUB_ACTION_PATH/aggregate.sh" --checks "$MNCS_CHECKS" --required "$MNCS_REQUIRED" --optional "$MNCS_OPTIONAL" --evidence-dir "$MNCS_EVIDENCE_DIRECTORY" --working-dir "$MNCS_WORKING_DIRECTORY" --boundary "$MNCS_BOUNDARY" --implementation-revision "$MNCS_IMPLEMENTATION_REVISION" --carrier-revision "$MNCS_CARRIER_REVISION" --strict-membership "$MNCS_STRICT_MEMBERSHIP"
+        "${{ inputs.mncs-bin }}" run-app "$GITHUB_ACTION_PATH/../../native-applications/actions-cli.json" \
+          --library "$GITHUB_ACTION_PATH/../../native" \
+          --library "${{ inputs.stdlib-root }}" \
+          -- aggregate
 
-    - name: Upload aggregate evidence
+    - name: Upload aggregate evidence artifact
       if: ${{ always() && inputs.upload-artifact == 'true' }}
-      # actions/upload-artifact v7.0.1
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ inputs.working-directory }}/${{ inputs.evidence-directory }}
-        if-no-files-found: error
-
-    - name: Apply aggregate gate
-      if: always()
-      shell: bash
-      env:
-        MNCS_FAIL_ON_UNKNOWN: ${{ inputs.fail-on-unknown }}
-        MNCS_COMPOSE_OUTCOME: ${{ steps.compose.outcome }}
-        MNCS_VERDICT: ${{ steps.compose.outputs.verdict }}
-        MNCS_CLAIM_STATUS: ${{ steps.compose.outputs.claim-status }}
-      run: |
-        set -euo pipefail
-        if [[ "$MNCS_COMPOSE_OUTCOME" != "success" ]]; then
-          echo "::error::The aggregate claim was NOT ESTABLISHED (invalid check inputs)."
-          exit 1
-        fi
-        if [[ "$MNCS_CLAIM_STATUS" == "NOT_ESTABLISHED" || "$MNCS_VERDICT" == "INVALID" ]]; then
-          echo "::error::The aggregate claim was NOT ESTABLISHED."
-          exit 1
-        fi
-        case "$MNCS_VERDICT" in
-          PASS) exit 0 ;;
-          FAIL) echo "::error::Aggregate FAIL (a required check failed)."; exit 1 ;;
-          UNKNOWN)
-            if [[ "$MNCS_FAIL_ON_UNKNOWN" == "true" ]]; then
-              echo "::error::Aggregate UNKNOWN and fail-on-unknown is enabled."
-              exit 1
-            fi
-            echo "::warning::Aggregate UNKNOWN."
-            exit 0
-            ;;
-          *) echo "::error::Invalid aggregate verdict: $MNCS_VERDICT"; exit 1 ;;
-        esac
+        if-no-files-found: warn

@@ -1,0 +1,110 @@
+mncs 0.19;
+
+module mncs.actions.tests.providers_and_promotion;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.providers.v1 as prov;
+
+fn sha_a() -> (result: [byte; up_to 64]) {
+    return [
+        97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97,
+        97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97
+    ];
+}
+
+test mncs_test_and_debug_provider_semantics() -> (result: TestResult) {
+    // mncs-test: start failure -> UNKNOWN
+    let t_start: prov.MncsTestRunOutcome = prov.evaluate_mncs_test_run(prov.MncsTestRunInput {
+        provider_started: false, timed_out: false, result_schema_valid: false,
+        reported_verdict: 0, classification: 0, allow_unsupported: false,
+        available_test_count: 0, passed_count: 0
+    });
+    // mncs-test: unsupported disallowed vs allowed
+    let t_unsup_no: prov.MncsTestRunOutcome = prov.evaluate_mncs_test_run(prov.MncsTestRunInput {
+        provider_started: true, timed_out: false, result_schema_valid: true,
+        reported_verdict: 3, classification: 1, allow_unsupported: false,
+        available_test_count: 1, passed_count: 0
+    });
+    let t_unsup_ok: prov.MncsTestRunOutcome = prov.evaluate_mncs_test_run(prov.MncsTestRunInput {
+        provider_started: true, timed_out: false, result_schema_valid: true,
+        reported_verdict: 3, classification: 1, allow_unsupported: true,
+        available_test_count: 1, passed_count: 0
+    });
+    // mncs-test: PASS with all tests passing
+    let t_pass: prov.MncsTestRunOutcome = prov.evaluate_mncs_test_run(prov.MncsTestRunInput {
+        provider_started: true, timed_out: false, result_schema_valid: true,
+        reported_verdict: 1, classification: 0, allow_unsupported: false,
+        available_test_count: 5, passed_count: 5
+    });
+
+    // mncs-debug: preserves FAIL verdict even when debug provider is unavailable or succeeds
+    let d_fail_ok: prov.MncsDebugRunOutcome = prov.evaluate_mncs_debug_run(prov.MncsDebugRunInput {
+        test_verdict: 2, capture_policy: 2, debug_provider_started: true,
+        witness_valid: true, captured_events: 12, max_events: 256,
+        captured_value_bytes: 128, max_value_bytes: 4096
+    });
+    let d_fail_unavail: prov.MncsDebugRunOutcome = prov.evaluate_mncs_debug_run(prov.MncsDebugRunInput {
+        test_verdict: 2, capture_policy: 2, debug_provider_started: false,
+        witness_valid: false, captured_events: 0, max_events: 256,
+        captured_value_bytes: 0, max_value_bytes: 4096
+    });
+    let d_bounds: prov.MncsDebugRunOutcome = prov.evaluate_mncs_debug_run(prov.MncsDebugRunInput {
+        test_verdict: 2, capture_policy: 4, debug_provider_started: true,
+        witness_valid: true, captured_events: 500, max_events: 256,
+        captured_value_bytes: 100, max_value_bytes: 4096
+    });
+
+    return from_assertion(equals_bool(
+        true,
+        t_start.verdict == 3 && t_start.reason_code == 1
+            && t_unsup_no.gate_exit_code == 1 && t_unsup_ok.gate_exit_code == 0
+            && t_pass.verdict == 1 && t_pass.gate_exit_code == 0
+            && d_fail_ok.preserved_test_verdict == 2 && d_fail_ok.diagnostic_verdict == 1 && d_fail_ok.witness_emitted
+            && d_fail_unavail.preserved_test_verdict == 2 && d_fail_unavail.diagnostic_verdict == 3
+            && d_bounds.preserved_test_verdict == 2 && !d_bounds.bounds_respected && d_bounds.reason_code == 4,
+        60401
+    ));
+}
+
+test promotion_claim_and_remote_fallback_rejection() -> (result: TestResult) {
+    let sa: [byte; up_to 64] = sha_a();
+
+    // Valid remote promotion claim
+    let p_ok: prov.PromotionClaimOutcome = prov.validate_promotion_claim(prov.PromotionClaimInput {
+        boundary_matches: true, repository_matches: true,
+        subject_commit: sa, expected_commit: sa,
+        aggregate_verdict: 1, claim_status: 1,
+        has_evidence_manifest: true, has_execution_receipt: true,
+        remote_requested: true, executed_remotely: true,
+        receipt_has_host_identity: true, receipt_has_artifact_hash: true
+    });
+
+    // Silent local fallback on requested remote run -> FAILURE (reason 7)
+    let p_fallback: prov.PromotionClaimOutcome = prov.validate_promotion_claim(prov.PromotionClaimInput {
+        boundary_matches: true, repository_matches: true,
+        subject_commit: sa, expected_commit: sa,
+        aggregate_verdict: 1, claim_status: 1,
+        has_evidence_manifest: true, has_execution_receipt: true,
+        remote_requested: true, executed_remotely: false,
+        receipt_has_host_identity: true, receipt_has_artifact_hash: true
+    });
+
+    // Missing receipt -> refused (reason 6)
+    let p_noreceipt: prov.PromotionClaimOutcome = prov.validate_promotion_claim(prov.PromotionClaimInput {
+        boundary_matches: true, repository_matches: true,
+        subject_commit: sa, expected_commit: sa,
+        aggregate_verdict: 1, claim_status: 1,
+        has_evidence_manifest: true, has_execution_receipt: false,
+        remote_requested: false, executed_remotely: false,
+        receipt_has_host_identity: true, receipt_has_artifact_hash: true
+    });
+
+    return from_assertion(equals_bool(
+        true,
+        p_ok.admitted && p_ok.reason_code == 0
+            && !p_fallback.admitted && p_fallback.reason_code == 7
+            && !p_noreceipt.admitted && p_noreceipt.reason_code == 6,
+        60402
+    ));
+}

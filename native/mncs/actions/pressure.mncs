@@ -1,0 +1,101 @@
+mncs 0.19;
+
+// mncs.actions.pressure.v1 — canonical development-pressure classification,
+// fixed 6-authority routing table, and obligation-to-check projection.
+//
+// Enforces the exact owner vocabulary from AGENTS.md §3 and
+// `schemas/development-pressure-evidence.schema.json`:
+//   1 = pressure semantics   -> MNCDS
+//   2 = rights semantics     -> mncs-rights-provenance
+//   3 = coordination         -> MNCS-Commons
+//   4 = language capability  -> mncs-language
+//   5 = assurance semantics  -> mncs-forge
+//   6 = transport            -> mncs-actions
+module mncs.actions.pressure.v1;
+
+// Surface codes:
+// 1 = pressure_semantics
+// 2 = rights_semantics
+// 3 = coordination
+// 4 = language_capability
+// 5 = assurance_semantics
+// 6 = transport
+
+// Authority codes:
+// 0 = unknown
+// 1 = MNCDS
+// 2 = mncs-rights-provenance
+// 3 = MNCS-Commons
+// 4 = mncs-language
+// 5 = mncs-forge
+// 6 = mncs-actions
+
+record PressureRoutingResult {
+    valid: bool,
+    surface_code: u64,
+    authority_code: u64,
+    // 0 = ok, 1 = unknown_surface, 2 = missing_reproduction
+    reason_code: u64
+}
+
+record ObligationSummary {
+    total_obligations: u64,
+    resolved_count: u64,
+    open_blocking_count: u64,
+    open_advisory_count: u64,
+    // 1=PASS, 2=FAIL, 3=UNKNOWN
+    projected_verdict: u64,
+    // 1=ESTABLISHED, 2=NOT_ESTABLISHED
+    claim_status: u64
+}
+
+// Route a development-pressure surface to its single canonical semantic authority.
+fn route_pressure_surface(surface_code: u64, has_reproduction: bool) -> (result: PressureRoutingResult) {
+    if surface_code < 1 || surface_code > 6 {
+        return PressureRoutingResult {
+            valid: false, surface_code: surface_code, authority_code: 0, reason_code: 1
+        };
+    }
+    if !has_reproduction {
+        return PressureRoutingResult {
+            valid: false, surface_code: surface_code, authority_code: surface_code, reason_code: 2
+        };
+    }
+    return PressureRoutingResult {
+        valid: true, surface_code: surface_code, authority_code: surface_code, reason_code: 0
+    };
+}
+
+// Project obligation counts into a deterministic `mncs.check-result/1` verdict.
+// - Any open blocking obligation -> FAIL (2)
+// - Else any open advisory/unresolved obligation -> UNKNOWN (3)
+// - Else -> PASS (1)
+fn project_obligations_verdict(
+    total: u64,
+    resolved: u64,
+    open_blocking: u64,
+    open_advisory: u64
+) -> (result: ObligationSummary) {
+    if resolved +% open_blocking +% open_advisory != total {
+        return ObligationSummary {
+            total_obligations: total,
+            resolved_count: resolved,
+            open_blocking_count: open_blocking,
+            open_advisory_count: open_advisory,
+            projected_verdict: 3,
+            claim_status: 2
+        };
+    }
+    let verdict: u64 = select(
+        open_blocking > 0, 2,
+        select(open_advisory > 0, 3, 1)
+    );
+    return ObligationSummary {
+        total_obligations: total,
+        resolved_count: resolved,
+        open_blocking_count: open_blocking,
+        open_advisory_count: open_advisory,
+        projected_verdict: verdict,
+        claim_status: 1
+    };
+}

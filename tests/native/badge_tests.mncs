@@ -1,0 +1,83 @@
+mncs 0.19;
+
+module mncs.actions.tests.badge;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.badge.v1 as badge;
+
+fn sha_a() -> (result: [byte; up_to 64]) {
+    return [
+        97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97,
+        97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97
+    ];
+}
+
+fn sha_b() -> (result: [byte; up_to 64]) {
+    return [
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98,
+        98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98
+    ];
+}
+
+test badge_projection_and_revision_bound_promotion() -> (result: TestResult) {
+    let lbl: [byte; up_to 64] = [109, 110, 99, 115, 45, 97, 99, 116, 105, 111, 110, 115];
+    let bad_lbl: [byte; up_to 64] = [60, 115, 99, 114, 105, 112, 116, 62]; // "<script>"
+    let sa: [byte; up_to 64] = sha_a();
+    let sb: [byte; up_to 64] = sha_b();
+
+    // Valid current PASS badge
+    let ok: badge.BadgePromotionDecision = badge.evaluate_badge_promotion(badge.BadgePromotionInput {
+        label: lbl, verdict: 1, claim_status: 1,
+        subject_commit: sa, current_head_commit: sa,
+        has_aggregate_digest: true, has_manifest_digest: true,
+        proven_level: 3, claimed_level: 3
+    });
+
+    // Stale badge (green for old commit, not HEAD) -> refused as not current
+    let stale: badge.BadgePromotionDecision = badge.evaluate_badge_promotion(badge.BadgePromotionInput {
+        label: lbl, verdict: 1, claim_status: 1,
+        subject_commit: sa, current_head_commit: sb,
+        has_aggregate_digest: true, has_manifest_digest: true,
+        proven_level: 3, claimed_level: 3
+    });
+
+    // Unbacked badge (missing digests) -> refused
+    let unbacked: badge.BadgePromotionDecision = badge.evaluate_badge_promotion(badge.BadgePromotionInput {
+        label: lbl, verdict: 1, claim_status: 1,
+        subject_commit: sa, current_head_commit: sa,
+        has_aggregate_digest: false, has_manifest_digest: true,
+        proven_level: 3, claimed_level: 3
+    });
+
+    // Overstated proof level (claimed native execution, only proved compile) -> refused
+    let overstated: badge.BadgePromotionDecision = badge.evaluate_badge_promotion(badge.BadgePromotionInput {
+        label: lbl, verdict: 1, claim_status: 1,
+        subject_commit: sa, current_head_commit: sa,
+        has_aggregate_digest: true, has_manifest_digest: true,
+        proven_level: 1, claimed_level: 3
+    });
+
+    // XML-unsafe label -> refused
+    let xss: badge.BadgePromotionDecision = badge.evaluate_badge_promotion(badge.BadgePromotionInput {
+        label: bad_lbl, verdict: 1, claim_status: 1,
+        subject_commit: sa, current_head_commit: sa,
+        has_aggregate_digest: true, has_manifest_digest: true,
+        proven_level: 3, claimed_level: 3
+    });
+
+    let c_pass: [byte; 7] = badge.badge_color(1);
+    let c_fail: [byte; 7] = badge.badge_color(2);
+
+    return from_assertion(equals_bool(
+        true,
+        ok.admitted && ok.current_for_head && ok.badge_state == 1
+            && !stale.admitted && !stale.current_for_head && stale.reason_code == 5
+            && !unbacked.admitted && unbacked.reason_code == 3
+            && !overstated.admitted && overstated.reason_code == 6
+            && !xss.admitted && xss.reason_code == 1
+            && c_pass[0] == 35 && c_pass[1] == 50
+            && c_fail[0] == 35 && c_fail[1] == 99,
+        60301
+    ));
+}

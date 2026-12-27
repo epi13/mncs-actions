@@ -1,0 +1,58 @@
+{
+  "schema_version": "mncs.actions.native-convergence-evidence/1",
+  "generation": "gen-10",
+  "date": "2026-12-27",
+  "repository": "mncs-actions",
+  "baseline_commit": "b979a19c96a61861656008f84f40244229531828",
+  "baseline": {
+    "host_python_files": 74,
+    "host_shell_files": 7,
+    "host_bin_scripts": 2,
+    "host_dependency_manifests": 3,
+    "native_mncs_modules": 4,
+    "native_test_suites": 0
+  },
+  "converted": {
+    "host_python_files": 0,
+    "host_shell_files": 0,
+    "host_bin_scripts": 0,
+    "host_dependency_manifests": 0,
+    "declarative_launchers": [
+      "bin/mncs-actions",
+      "bin/mncs-actions-coherence"
+    ],
+    "native_implementation_modules": [
+      "native/mncs/actions/verdict.mncs",
+      "native/mncs/actions/aggregate.mncs",
+      "native/mncs/actions/badge.mncs",
+      "native/mncs/actions/providers.mncs",
+      "native/mncs/actions/pressure.mncs",
+      "native/mncs/actions/family.mncs",
+      "native/mncs/actions/traversal.mncs",
+      "native/mncs/actions/external_evidence.mncs",
+      "programs/mncs_actions_cli.mncs"
+    ],
+    "native_test_suites": [
+      "tests/native/verdict_and_verify_tests.mncs",
+      "tests/native/aggregate_tests.mncs",
+      "tests/native/badge_tests.mncs",
+      "tests/native/providers_and_promotion_tests.mncs",
+      "tests/native/pressure_and_obligations_tests.mncs",
+      "tests/native/external_evidence_tests.mncs",
+      "tests/native/family_and_traversal_tests.mncs"
+    ],
+    "retired_canary_files": [
+      "native/mncs/actions/provider_canary.mncs",
+      "native-applications/actions-family-external.json"
+    ]
+  },
+  "verification": {
+    "runtime": "mncs-gen10",
+    "suites_passed": 7,
+    "suites_total": 7,
+    "tests_passed": 10,
+    "tests_total": 10,
+    "cli_self_check_verdict": "PASS",
+    "cli_self_check_claim_status": "ESTABLISHED"
+  }
+}

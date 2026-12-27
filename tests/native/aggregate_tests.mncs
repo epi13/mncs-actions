@@ -1,0 +1,122 @@
+mncs 0.19;
+
+module mncs.actions.tests.aggregate;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.aggregate.v1 as agg;
+
+test aggregate_dominance_and_optional_visibility() -> (result: TestResult) {
+    // 1. All required PASS + optional UNKNOWN -> PASS, optional_unresolved=1
+    let r1: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10, 20],
+        optional_ids: [30],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true },
+            agg.CheckEntry { check_id_hash: 20, verdict: 1, schema_valid: true },
+            agg.CheckEntry { check_id_hash: 30, verdict: 3, schema_valid: true }
+        ],
+        strict_membership: true, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    // 2. Required FAIL dominates required UNKNOWN -> FAIL
+    let r2: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10, 20],
+        optional_ids: [],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 2, schema_valid: true },
+            agg.CheckEntry { check_id_hash: 20, verdict: 3, schema_valid: true }
+        ],
+        strict_membership: false, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    // 3. Missing required check -> UNKNOWN
+    let r3: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10, 20],
+        optional_ids: [],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true }
+        ],
+        strict_membership: false, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    return from_assertion(equals_bool(
+        true,
+        r1.verdict == 1 && r1.claim_status == 1 && r1.optional_unresolved == 1 && r1.gate_exit_code == 0
+            && r2.verdict == 2 && r2.claim_status == 1 && r2.required_failed == 1 && r2.gate_exit_code == 1
+            && r3.verdict == 3 && r3.claim_status == 1 && r3.required_missing == 1 && r3.gate_exit_code == 1,
+        60201
+    ));
+}
+
+test aggregate_strict_membership_duplicates_and_invalid_inputs() -> (result: TestResult) {
+    // 1. Strict membership rejects undeclared check 99 -> INVALID
+    let r_strict: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10],
+        optional_ids: [],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true },
+            agg.CheckEntry { check_id_hash: 99, verdict: 1, schema_valid: true }
+        ],
+        strict_membership: true, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    // 2. Duplicate check ID -> INVALID
+    let r_dup: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10],
+        optional_ids: [],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true },
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true }
+        ],
+        strict_membership: false, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    // 3. Invalid schema check -> INVALID
+    let r_bad: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10],
+        optional_ids: [],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: false }
+        ],
+        strict_membership: false, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    // 4. Overlapping required & optional -> INVALID
+    let r_ov: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10],
+        optional_ids: [10],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true }
+        ],
+        strict_membership: false, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: true
+    });
+
+    // 5. Invalid implementation revision -> INVALID
+    let r_rev: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [10],
+        optional_ids: [],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 10, verdict: 1, schema_valid: true }
+        ],
+        strict_membership: false, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: false
+    });
+
+    return from_assertion(equals_bool(
+        true,
+        r_strict.verdict == 4 && r_strict.claim_status == 2 && r_strict.reason_code == 7
+            && r_dup.verdict == 4 && r_dup.claim_status == 2 && r_dup.reason_code == 5
+            && r_bad.verdict == 4 && r_bad.claim_status == 2 && r_bad.reason_code == 6
+            && r_ov.verdict == 4 && r_ov.claim_status == 2 && r_ov.reason_code == 4
+            && r_rev.verdict == 4 && r_rev.claim_status == 2 && r_rev.reason_code == 2,
+        60202
+    ));
+}

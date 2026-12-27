@@ -6,8 +6,12 @@
 Machine-native GitHub Actions and reusable automation primitives for verification, evidence, provenance, coordination, and language-pressure workflows across the MNCS ecosystem.
 
 ```bash
-python3 -m pytest tests/ -q
+for suite in tests/native/*.mncs; do
+  mncs-gen10 test "$suite" --library native --library ../mncs-stdlib/library --library ../MNCS-Commons/src/mncs_commons/mesh/mncs --library ../mncs-test --library ../mncs-test/native --step-budget 20000000 --format json
+done
 ```
+
+See [evidence/gen10-native-actions-convergence-20261227.json](evidence/gen10-native-actions-convergence-20261227.json) for the Gen-10 pure-MNCS Actions implementation and verification evidence.
 
 Declared capabilities (declarations do not establish execution health):
 

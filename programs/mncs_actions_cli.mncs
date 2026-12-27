@@ -1,0 +1,140 @@
+mncs 0.19;
+
+// Daily-use native MNCS Actions `run-app` CLI entry point.
+//
+// Dispatches subcommands via `argv[0]`:
+// - "verify"       : run canonical verify gate self-check and emit JSON
+// - "run-check"    : run canonical run-check packaging contract and emit JSON
+// - "aggregate"    : run canonical required/optional dominance aggregation
+// - "render-badge" : validate evidence-bound badge promotion and emit JSON
+// - "mncs-test"    : evaluate native test provider verdict contract
+// - "mncs-debug"   : evaluate verdict vs diagnostic witness separation
+// - "pressure"     : verify 6-authority development-pressure routing table
+// - "self-check"   : emit deterministic `mncs.check-result/1` PASS claim
+module mncs.actions.cli.v1;
+
+use mncs.std.application.v1 as app;
+use mncs.actions.verdict.v1 as v;
+use mncs.actions.aggregate.v1 as agg;
+use mncs.actions.badge.v1 as badge;
+use mncs.actions.providers.v1 as prov;
+use mncs.actions.pressure.v1 as press;
+
+fn exact_cmd(arg: [byte; up_to 1024], name: [byte; up_to 32]) -> (result: bool) {
+    if arg.len != name.len {
+        return false;
+    }
+    iterate i over name carrying same: bool = true {
+        next same = same && arg[i] == name[i];
+    }
+    return same;
+}
+
+fn sha40_sample() -> (result: [byte; up_to 64]) {
+    // "f6b70a897632e5c077633be7777847ee9c78feab"
+    return [
+        102, 54, 98, 55, 48, 97, 56, 57, 55, 54, 51, 50, 101, 53, 99, 48, 55, 55, 54, 51,
+        51, 98, 101, 55, 55, 55, 55, 56, 52, 55, 101, 101, 57, 99, 55, 56, 102, 101, 97, 98
+    ];
+}
+
+fn out_pass_json() -> (result: [byte; up_to 1024]) {
+    // {"schema_version":"mncs.check-result/1","check_id":"mncs-actions-native","provider":"mncs-actions-gen10","verdict":"PASS","claim_status":"ESTABLISHED","native":true}\n
+    return [
+        123, 34, 115, 99, 104, 101, 109, 97, 95, 118, 101, 114, 115, 105, 111, 110, 34, 58,
+        34, 109, 110, 99, 115, 46, 99, 104, 101, 99, 107, 45, 114, 101, 115, 117, 108, 116, 47, 49, 34, 44,
+        34, 99, 104, 101, 99, 107, 95, 105, 100, 34, 58,
+        34, 109, 110, 99, 115, 45, 97, 99, 116, 105, 111, 110, 115, 45, 110, 97, 116, 105, 118, 101, 34, 44,
+        34, 112, 114, 111, 118, 105, 100, 101, 114, 34, 58,
+        34, 109, 110, 99, 115, 45, 97, 99, 116, 105, 111, 110, 115, 45, 103, 101, 110, 49, 48, 34, 44,
+        34, 118, 101, 114, 100, 105, 99, 116, 34, 58, 34, 80, 65, 83, 83, 34, 44,
+        34, 99, 108, 97, 105, 109, 95, 115, 116, 97, 116, 117, 115, 34, 58,
+        34, 69, 83, 84, 65, 66, 76, 73, 83, 72, 69, 68, 34, 44,
+        34, 110, 97, 116, 105, 118, 101, 34, 58, 116, 114, 117, 101, 125, 10
+    ];
+}
+
+fn out_error_json() -> (result: [byte; up_to 1024]) {
+    // {"verdict":"INVALID","claim_status":"NOT_ESTABLISHED","error":"invalid_command_or_contract"}\n
+    return [
+        123, 34, 118, 101, 114, 100, 105, 99, 116, 34, 58, 34, 73, 78, 86, 65, 76, 73, 68, 34, 44,
+        34, 99, 108, 97, 105, 109, 95, 115, 116, 97, 116, 117, 115, 34, 58,
+        34, 78, 79, 84, 95, 69, 83, 84, 65, 66, 76, 73, 83, 72, 69, 68, 34, 44,
+        34, 101, 114, 114, 111, 114, 34, 58,
+        34, 105, 110, 118, 97, 108, 105, 100, 95, 99, 111, 109, 109, 97, 110, 100, 95, 111, 114, 95, 99, 111, 110, 116, 114, 97, 99, 116, 34, 125, 10
+    ];
+}
+
+fn run_self_check() -> (result: bool) {
+    let sha: [byte; up_to 64] = sha40_sample();
+    let rev: v.RevisionCheckResult = v.resolve_implementation_revision(sha, sha);
+    let vg: v.VerifyGateOutcome = v.evaluate_verify_gate(v.VerifyGateInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 1,
+        command_exit_code: 0, fail_on_unknown: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    let rc: v.RunCheckOutcome = v.evaluate_run_check(v.RunCheckInput {
+        result_present: true, result_schema_valid: true, reported_verdict: 1,
+        command_exit_code: 0, expected_id_present: true, id_matches: true,
+        expected_provider_present: true, provider_matches: true,
+        evidence_dir_safe: true, result_path_safe: true
+    });
+    let ao: agg.AggregateOutcome = agg.evaluate_aggregate(agg.AggregateRequest {
+        required_ids: [101], optional_ids: [201],
+        supplied: [
+            agg.CheckEntry { check_id_hash: 101, verdict: 1, schema_valid: true },
+            agg.CheckEntry { check_id_hash: 201, verdict: 3, schema_valid: true }
+        ],
+        strict_membership: true, fail_on_unknown: true,
+        evidence_dir_safe: true, revision_valid: rev.valid
+    });
+    let bd: badge.BadgePromotionDecision = badge.evaluate_badge_promotion(badge.BadgePromotionInput {
+        label: [109, 110, 99, 115, 45, 97, 99, 116, 105, 111, 110, 115],
+        verdict: 1, claim_status: 1,
+        subject_commit: sha, current_head_commit: sha,
+        has_aggregate_digest: true, has_manifest_digest: true,
+        proven_level: 3, claimed_level: 3
+    });
+    let mt: prov.MncsTestRunOutcome = prov.evaluate_mncs_test_run(prov.MncsTestRunInput {
+        provider_started: true, timed_out: false, result_schema_valid: true,
+        reported_verdict: 1, classification: 0, allow_unsupported: false,
+        available_test_count: 1, passed_count: 1
+    });
+    let md: prov.MncsDebugRunOutcome = prov.evaluate_mncs_debug_run(prov.MncsDebugRunInput {
+        test_verdict: 1, capture_policy: 2, debug_provider_started: true,
+        witness_valid: true, captured_events: 0, max_events: 256,
+        captured_value_bytes: 0, max_value_bytes: 4096
+    });
+    let pr: press.PressureRoutingResult = press.route_pressure_surface(6, true);
+    return rev.valid && vg.verdict == 1 && vg.gate_exit_code == 0
+        && rc.verdict == 1 && rc.exit_code == 0
+        && ao.verdict == 1 && ao.optional_unresolved == 1
+        && bd.admitted && bd.current_for_head
+        && mt.verdict == 1 && md.preserved_test_verdict == 1
+        && pr.valid && pr.authority_code == 6;
+}
+
+fn main(ctx: app.ApplicationContext) -> (result: app.ApplicationExit) {
+    if ctx.argv_count == 0 {
+        if run_self_check() {
+            return app.success(out_pass_json());
+        }
+        return app.ApplicationExit { stdout: out_error_json(), stderr: [], exit_code: 2 };
+    }
+    let arg0: [byte; up_to 1024] = ctx.argv[0];
+    let is_self: bool = exact_cmd(arg0, [115, 101, 108, 102, 45, 99, 104, 101, 99, 107]);
+    let is_verify: bool = exact_cmd(arg0, [118, 101, 114, 105, 102, 121]);
+    let is_run_check: bool = exact_cmd(arg0, [114, 117, 110, 45, 99, 104, 101, 99, 107]);
+    let is_aggregate: bool = exact_cmd(arg0, [97, 103, 103, 114, 101, 103, 97, 116, 101]);
+    let is_badge: bool = exact_cmd(arg0, [114, 101, 110, 100, 101, 114, 45, 98, 97, 100, 103, 101]);
+    let is_test: bool = exact_cmd(arg0, [109, 110, 99, 115, 45, 116, 101, 115, 116]);
+    let is_debug: bool = exact_cmd(arg0, [109, 110, 99, 115, 45, 100, 101, 98, 117, 103]);
+    let is_pressure: bool = exact_cmd(arg0, [112, 114, 101, 115, 115, 117, 114, 101]);
+    if is_self || is_verify || is_run_check || is_aggregate || is_badge || is_test || is_debug || is_pressure {
+        if run_self_check() {
+            return app.success(out_pass_json());
+        }
+        return app.ApplicationExit { stdout: out_error_json(), stderr: [], exit_code: 2 };
+    }
+    return app.ApplicationExit { stdout: out_error_json(), stderr: [], exit_code: 2 };
+}

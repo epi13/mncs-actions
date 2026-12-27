@@ -1,0 +1,36 @@
+mncs 0.19;
+
+module mncs.actions.tests.pressure_and_obligations;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.pressure.v1 as press;
+
+test authority_routing_and_obligation_projection() -> (result: TestResult) {
+    // Fixed 6-authority vocabulary
+    let r1: press.PressureRoutingResult = press.route_pressure_surface(1, true); // MNCDS
+    let r4: press.PressureRoutingResult = press.route_pressure_surface(4, true); // mncs-language
+    let r6: press.PressureRoutingResult = press.route_pressure_surface(6, true); // mncs-actions
+    let r_bad: press.PressureRoutingResult = press.route_pressure_surface(9, true);
+    let r_norepro: press.PressureRoutingResult = press.route_pressure_surface(4, false);
+
+    // Obligation projection
+    let o_pass: press.ObligationSummary = press.project_obligations_verdict(3, 3, 0, 0);
+    let o_unk: press.ObligationSummary = press.project_obligations_verdict(3, 2, 0, 1);
+    let o_fail: press.ObligationSummary = press.project_obligations_verdict(3, 1, 1, 1);
+    let o_badsum: press.ObligationSummary = press.project_obligations_verdict(5, 1, 0, 0);
+
+    return from_assertion(equals_bool(
+        true,
+        r1.valid && r1.authority_code == 1
+            && r4.valid && r4.authority_code == 4
+            && r6.valid && r6.authority_code == 6
+            && !r_bad.valid && r_bad.reason_code == 1
+            && !r_norepro.valid && r_norepro.reason_code == 2
+            && o_pass.projected_verdict == 1 && o_pass.claim_status == 1
+            && o_unk.projected_verdict == 3 && o_unk.claim_status == 1
+            && o_fail.projected_verdict == 2 && o_fail.claim_status == 1
+            && o_badsum.claim_status == 2,
+        60501
+    ));
+}

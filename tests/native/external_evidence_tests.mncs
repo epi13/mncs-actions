@@ -1,0 +1,97 @@
+mncs 0.19;
+
+module mncs.actions.tests.external_evidence;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.external_evidence as ext;
+
+fn sample_ob(
+    state: ext.ExternalSubjectState,
+    has_binding: bool,
+    explicit_only: bool,
+    ev_present: bool,
+    ev_verdict: ext.ExternalVerdict,
+    ev_claim: ext.ExternalClaim,
+    ev_complete: bool
+) -> (result: ext.ExternalObligation) {
+    let ob_id: [byte; up_to 128] = [111, 98, 46, 111, 110, 101]; // "ob.one"
+    let subj: [byte; up_to 256] = [115, 104, 97, 50, 53, 54, 58, 97, 97, 97]; // "sha256:aaa"
+    let run_id: [byte; up_to 128] = [114, 117, 110, 46, 49]; // "run.1"
+    return ext.ExternalObligation {
+        obligation: ob_id,
+        routable_kind: true,
+        has_workflow_binding: has_binding,
+        explicit_only: explicit_only,
+        subject_state: state,
+        subject_digest: subj,
+        remote_available: true,
+        attempts_exhausted: false,
+        evidence_present: ev_present,
+        evidence: ext.ExternalEvidence {
+            obligation: ob_id,
+            subject_digest: subj,
+            run_identity: run_id,
+            verdict: ev_verdict,
+            claim: ev_claim,
+            complete: ev_complete
+        },
+        run_present: false,
+        run: ext.ExternalRun {
+            run_identity: [],
+            subject_digest: [],
+            state: ext.ExternalRunState.none,
+            conclusion: ext.ExternalRunConclusion.none
+        }
+    };
+}
+
+test external_evidence_routing_policy() -> (result: TestResult) {
+    // 1. Clean published subject with no evidence -> dispatch_eligible
+    let d_disp: ext.ObligationExternal = ext.evaluate_obligation(sample_ob(
+        ext.ExternalSubjectState.clean, true, false, false,
+        ext.ExternalVerdict.none, ext.ExternalClaim.none, false
+    ));
+    let is_disp: bool = ext.status_queues(d_disp.status);
+
+    // 2. Dirty local worktree -> unavailable (never remotely verifiable)
+    let d_dirty: ext.ObligationExternal = ext.evaluate_obligation(sample_ob(
+        ext.ExternalSubjectState.dirty, true, false, false,
+        ext.ExternalVerdict.none, ext.ExternalClaim.none, false
+    ));
+    let is_dirty_unavail: bool = !ext.status_queues(d_dirty.status) && !ext.status_is_current(d_dirty.status);
+
+    // 3. Clean unpublished revision -> unavailable
+    let d_unpub: ext.ObligationExternal = ext.evaluate_obligation(sample_ob(
+        ext.ExternalSubjectState.clean_unpublished, true, false, false,
+        ext.ExternalVerdict.none, ext.ExternalClaim.none, false
+    ));
+    let is_unpub_unavail: bool = !ext.status_queues(d_unpub.status) && !ext.status_is_current(d_unpub.status);
+
+    // 4. Missing workflow binding -> no_route (unsupported)
+    let d_noroute: ext.ObligationExternal = ext.evaluate_obligation(sample_ob(
+        ext.ExternalSubjectState.clean, false, false, false,
+        ext.ExternalVerdict.none, ext.ExternalClaim.none, false
+    ));
+    let is_noroute: bool = ext.status_is_unsupported(d_noroute.status);
+
+    // 5. Explicit-only effects -> escalate
+    let d_esc: ext.ObligationExternal = ext.evaluate_obligation(sample_ob(
+        ext.ExternalSubjectState.clean, true, true, false,
+        ext.ExternalVerdict.none, ext.ExternalClaim.none, false
+    ));
+    let is_esc: bool = ext.status_is_escalated(d_esc.status);
+
+    // 6. Current complete ESTABLISHED FAIL evidence -> current (never redispatched)
+    let d_cur_fail: ext.ObligationExternal = ext.evaluate_obligation(sample_ob(
+        ext.ExternalSubjectState.clean, true, false, true,
+        ext.ExternalVerdict.failed, ext.ExternalClaim.established, true
+    ));
+    let is_cur_fail: bool = ext.status_is_current(d_cur_fail.status) && !ext.status_queues(d_cur_fail.status);
+
+    return from_assertion(equals_bool(
+        true,
+        is_disp && is_dirty_unavail && is_unpub_unavail && is_noroute && is_esc && is_cur_fail,
+        60601
+    ));
+}

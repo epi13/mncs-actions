@@ -1,0 +1,45 @@
+mncs 0.19;
+
+module mncs.actions.tests.family_and_traversal;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.actions.family as fam;
+use mncs.actions.traversal as trav;
+
+test family_coverage_and_verdict_helpers() -> (result: TestResult) {
+    // Complete coverage with 0 fail, 0 unknown, 0 invalid -> Complete
+    let c_ok: fam.FamilyCoverageDecision = fam.family_coverage(fam.FamilyCoverageInput {
+        expected_count: 3, observed_count: 3,
+        failed_count: 0, unknown_count: 0, invalid_count: 0
+    });
+    // Missing observation (observed < expected) -> Incomplete
+    let c_miss: fam.FamilyCoverageDecision = fam.family_coverage(fam.FamilyCoverageInput {
+        expected_count: 3, observed_count: 2,
+        failed_count: 0, unknown_count: 0, invalid_count: 0
+    });
+    // Invalid observation -> Invalid (not complete, not incomplete)
+    let c_inv: fam.FamilyCoverageDecision = fam.family_coverage(fam.FamilyCoverageInput {
+        expected_count: 2, observed_count: 2,
+        failed_count: 0, unknown_count: 0, invalid_count: 1
+    });
+
+    let zero_id: [byte; 32] = [0; 32];
+    let nonzero_id: [byte; 32] = replace(zero_id, 0, 7);
+
+    return from_assertion(equals_bool(
+        true,
+        trav.coverage_is_complete(c_ok.verdict)
+            && trav.coverage_is_incomplete(c_miss.verdict)
+            && !trav.coverage_is_complete(c_inv.verdict)
+            && !trav.coverage_is_incomplete(c_inv.verdict)
+            && !fam.bytes_present(zero_id)
+            && fam.bytes_present(nonzero_id)
+            && fam.bytes_equal(nonzero_id, nonzero_id)
+            && !fam.bytes_equal(zero_id, nonzero_id)
+            && fam.verdict_is_pass(fam.FamilyVerdict.PASS)
+            && fam.verdict_is_fail(fam.FamilyVerdict.FAIL)
+            && fam.verdict_is_unknown(fam.FamilyVerdict.UNKNOWN),
+        60701
+    ));
+}

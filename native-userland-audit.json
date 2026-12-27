@@ -1,53 +1,31 @@
 {
   "schema_version": "mncs.native-userland-audit/1",
   "repository": "mncs-actions",
-  "status": "native_canonical",
+  "status": "native_pure_gen10",
   "canonical_mncs_surfaces": [
-    "family contract declarations",
-    "typed plan, graph, edge, TestResult, CheckResult, receipt, and evidence records",
-    "mncs.actions.family family-binding, verdict, receipt, reuse, and proof semantics",
-    "mncs.actions.family bounded selected-consumer proof aggregation"
+    "mncs.actions.verdict.v1 — verify, run-check, path safety, revision coherence",
+    "mncs.actions.aggregate.v1 — required/optional dominance, strict membership",
+    "mncs.actions.badge.v1 — evidence-derived, revision-bound badge projection",
+    "mncs.actions.providers.v1 — mncs-test, mncs-debug separation, promotion claims",
+    "mncs.actions.pressure.v1 — fixed 6-authority routing and obligation projection",
+    "mncs.actions.family — family-binding, verdict, receipt, reuse, and proof semantics",
+    "mncs.actions.traversal — bounded multi-edge selected-consumer proof aggregation",
+    "mncs.actions.external_evidence — ambient external-evidence routing policy",
+    "mncs.actions.cli.v1 — daily-use native run-app CLI"
   ],
   "remaining_host_responsibilities": [
     {
-      "area": "GitHub Actions composite transport and artifact upload",
-      "classification": "external_interoperability_only",
-      "eliminating_capability": "none; GitHub runner boundary"
-    },
-    {
-      "area": "selected consumer/provider invocation and source artifact acquisition",
-      "classification": "application_effect_orchestration_blocker",
-      "eliminating_capability": "native application entry context plus typed process/filesystem effects and provider artifact ingress"
-    },
-    {
-      "area": "external evidence JSON decoding and receipt-file packaging",
-      "classification": "boundary_adapter",
-      "eliminating_capability": "native filesystem reads and receipt/evidence artifact publication; bounded typed record ingress is available through the compiler-owned projection ABI"
-    },
-    {
-      "area": "legacy manifest compatibility adapter",
-      "classification": "test_oracle_tooling",
-      "eliminating_capability": "native source/inventory contract adoption by all consumers"
+      "area": "GitHub Actions declarative composite action.yml and workflow YAML",
+      "classification": "external_platform_contract_only",
+      "eliminating_capability": "none; required by GitHub Actions platform schema"
     }
   ],
-  "existing_pressures": [
-    "MNCS-TOOLING-146FB6F4BBC6",
-    "MNCS-TOOLING-B665F138D324",
-    "MNCS-TOOLING-CB736AB5B3F0",
-    "MNCS-LANG-52A5E0C72A39"
-  ],
-  "migration_order": 2,
-  "next_native_slice": "native provider invocation and receipt/evidence artifact publication",
-  "native_entrypoint": "native/mncs/actions/family.mncs",
-  "runtime_effect_dogfood": {
-    "process": "generic mncs process_run remains an external boundary; Actions provider launch and publication remain host orchestration",
-    "structured_data": "Actions consumes typed family records, uses native structured_digest for receipt/proof identities, and projects bounded provider requests through compiler-owned artifact contracts; JSON decoding and explicit receipt admission remain adapters",
-    "filesystem": "generic bounded filesystem effects are available to native applications; Actions source/evidence file ingress remains host orchestration"
-  },
-  "canonical_entrypoint": "native/mncs/actions/family.mncs",
+  "host_source_files": 0,
+  "host_languages": [],
+  "canonical_entrypoint": "programs/mncs_actions_cli.mncs",
   "host_fallback": {
-    "allowed": true,
-    "failure_mode": "explicit_compatibility_oracle",
+    "allowed": false,
+    "failure_mode": "fail_closed",
     "canonical_semantic_fallback": false
   }
 }

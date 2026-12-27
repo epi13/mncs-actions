@@ -1,62 +1,45 @@
 {
   "schema_version": "mncs.native-userland-status/1",
   "repository_id": "mncs-actions",
-  "status": "native_canonical",
-  "canonical_entrypoint": "native/mncs/actions/family.mncs",
+  "status": "native_pure_gen10",
+  "canonical_entrypoint": "programs/mncs_actions_cli.mncs",
   "native_sources": {
+    "cli": "programs/mncs_actions_cli.mncs",
+    "verdict-and-gates": "native/mncs/actions/verdict.mncs",
+    "aggregate": "native/mncs/actions/aggregate.mncs",
+    "badge": "native/mncs/actions/badge.mncs",
+    "providers-and-promotion": "native/mncs/actions/providers.mncs",
+    "pressure-and-obligations": "native/mncs/actions/pressure.mncs",
     "family-orchestration": "native/mncs/actions/family.mncs",
     "family-traversal": "native/mncs/actions/traversal.mncs",
     "external-evidence": "native/mncs/actions/external_evidence.mncs"
   },
-  "native_application_descriptor": "native-applications/actions-family.json",
+  "native_application_descriptor": "native-applications/actions-cli.json",
   "native_application_descriptors": {
+    "cli": "native-applications/actions-cli.json",
     "family": "native-applications/actions-family.json",
+    "family-artifacts": "native-applications/actions-family-artifacts.json",
     "external-evidence": "native-applications/actions-external-evidence.json"
   },
+  "native_test_suites": [
+    "tests/native/verdict_and_verify_tests.mncs",
+    "tests/native/aggregate_tests.mncs",
+    "tests/native/badge_tests.mncs",
+    "tests/native/providers_and_promotion_tests.mncs",
+    "tests/native/pressure_and_obligations_tests.mncs",
+    "tests/native/external_evidence_tests.mncs",
+    "tests/native/family_and_traversal_tests.mncs"
+  ],
   "compatibility_surfaces": {
-    "retained_canary_sources": [
-      "native/mncs/actions/provider_canary.mncs"
-    ],
-    "retained_canary_descriptors": [
-      "native-applications/actions-family-external.json"
-    ],
-    "removal_criterion": "remove after the complete family application is canonical and its parity suite no longer needs isolated entrypoints"
+    "retained_canary_sources": [],
+    "retained_canary_descriptors": [],
+    "removal_criterion": "all legacy Python, shell, and canary surfaces retired in Gen-10 convergence"
   },
-  "native_provider_descriptors": {
-    "mncs-test": "../mncs-test/native-applications/provider-admitted.json"
-  },
-  "native_semantic_slices": [
-    "Commons-owned VerificationPlan, SemanticEdge, and ProviderDeclaration ingress",
-    "admitted provider dispatch, receipt reuse, and one-edge evidence composition",
-    "native selected-proof aggregation and explicit family-coverage closure",
-    "native selected-consumer traversal, edge admission, and aggregate proof composition",
-    "multi-consumer transport, compiler-owned ProviderRequest projection, and compatibility-envelope adaptation in scripts/selective_family_verify.py",
-    "compatibility-envelope adaptation for callers that still request the Python family result"
-  ],
-  "semantic_modules": [
-    "native/mncs/actions/family.mncs",
-    "native/mncs/actions/traversal.mncs",
-    "native/mncs/actions/external_evidence.mncs"
-  ],
-  "next_migration_slice": "remove the compatibility adapter when every supported caller consumes the native application result directly; keep external process/filesystem/publication code at the boundary",
-  "host_paths": [
-    {
-      "path": "scripts/selective_family_verify.py",
-      "role": "external_boundary_adapter_and_compatibility_oracle",
-      "canonical": false,
-      "semantic_authority": "native Actions owns selected-edge traversal, aggregation, coverage closure, receipt reuse, and proof identity; the compiler artifact owns typed ProviderRequest materialization, while this path admits external receipts and publishes compatibility envelopes"
-    },
-    {
-      "path": "actions/mncs-test/test.sh",
-      "role": "external_composite_action_transport",
-      "canonical": false,
-      "semantic_authority": false
-    }
-  ],
+  "host_paths": [],
   "host_fallback": {
-    "allowed": true,
-    "failure_mode": "explicit_compatibility_oracle",
-    "canonical_native_entrypoint": "native/mncs/actions/family.mncs",
+    "allowed": false,
+    "failure_mode": "fail_closed",
+    "canonical_native_entrypoint": "programs/mncs_actions_cli.mncs",
     "silent_fallback": false
   }
 }

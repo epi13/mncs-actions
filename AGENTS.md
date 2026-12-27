@@ -1,78 +1,77 @@
 # MNCS agent execution contract
 
 This file is the machine-discoverable binding between agents working in this
-repository and the MNCS ecosystem. It is enforced by
-`tests/test_agent_contract.py`: every `scripts/` and `schemas/` path named
-below must exist, and the authority table must match
-`schemas/development-pressure-evidence.schema.json` exactly. If you change
-the machinery, update this contract; if you change this contract, update the
-test. A contract that drifts from the machinery is a defect.
+repository and the MNCS ecosystem. `mncs-actions` is a **pure Gen-10 MNCS-Lang**
+repository with zero tracked Python or shell implementation files.
 
-## 1. MNCS-language is the implementation default
+## 1. Pure MNCS-Lang implementation
 
-At entry, use the bounded Language Service family context when available to
-bind current language and Commons identities before searching sibling
-repositories. Atlas is an orientation projection, not a second authority.
-
-New implementation logic belongs in MNCS source under `pressure/*.mncs`
-first. Host Python under `lib/` and `scripts/` is transport, correlation,
-and projection only: it must not choose solutions, close obligations, or
-reimplement semantics that MNCS can express. Before writing host code, check
-whether the capability already exists in mncs-language (`library/std`,
-`library/core`) or belongs there.
+All executable semantics live in MNCS-Lang under `native/mncs/actions/*.mncs`
+and `programs/mncs_actions_cli.mncs`. GitHub-required declarative YAML under
+`actions/*/action.yml` and `.github/workflows/*.yml` must remain minimal
+declarative dispatch to `mncs-gen10` with zero embedded host-language business
+logic or fallback paths.
 
 ## 2. Prefer MNCS stdlib over repository-local substitutes
 
-Do not add a local helper for something the MNCS standard library already
-provides or should provide. If the stdlib lacks a needed primitive, that is
-a language-pressure event (section 3), not a license to duplicate it here.
+Do not add a local helper for something `mncs-stdlib` already provides or
+should provide. If the stdlib lacks a needed primitive, record a pressure event
+and route it to the owning authority.
 
-## 3. Missing MNCS capability becomes pressure evidence, never a workaround
+## 3. Fixed semantic authority table
 
-When MNCS cannot cleanly express or perform something this repository needs:
+When MNCS cannot cleanly express or perform a required operation, route it to
+the owning authority (enforced by `native/mncs/actions/pressure.mncs` and
+`tests/native/pressure_and_obligations_tests.mncs`):
 
-1. Record it as development-pressure evidence conforming to
-   `schemas/development-pressure-evidence.schema.json`, produced via
-   `scripts/development_pressure.py`.
-2. Project it to obligations with `scripts/pressure_to_obligations.py`.
-3. Route it to the owning authority. The owner vocabulary is fixed:
-
-   | surface            | semantic authority      |
-   |--------------------|-------------------------|
-   | pressure semantics | MNCDS                   |
-   | rights semantics   | mncs-rights-provenance  |
-   | coordination       | MNCS-Commons             |
-   | language capability| mncs-language           |
-   | assurance semantics| mncs-forge              |
-   | transport          | mncs-actions            |
-
-4. Fix the deficiency in the owning repository, run that repository's suite,
-   and only then resume the original task here.
+| surface             | semantic authority     |
+|---------------------|------------------------|
+| pressure semantics  | MNCDS                  |
+| rights semantics    | mncs-rights-provenance |
+| coordination        | MNCS-Commons           |
+| language capability | mncs-language          |
+| assurance semantics | mncs-forge             |
+| transport           | mncs-actions           |
 
 Foreign-language scaffolding that hides a genuine MNCS deficiency is a
-conformance failure, even when all tests pass.
+conformance failure.
 
-## 4. Actions prove, they do not decorate
+## 4. Native verification and self-check
 
-Run the deterministic suite through `scripts/mncs_project_check.py`, which
-emits one `mncs.check-result/1` verdict. A PASS with no evidence behind it
-is a defect in the check, not a success: claims must trace to check results,
-evidence manifests (`schemas/evidence-manifest.schema.json`), and promotion
-proofs (`schemas/family-acceptance-proof.schema.json`).
+Run all native test suites via canonical `mncs-gen10 test`:
+
+```bash
+for suite in tests/native/*.mncs; do
+  mncs-gen10 test "$suite" \
+    --library native \
+    --library ../mncs-stdlib/library \
+    --library ../MNCS-Commons/src/mncs_commons/mesh/mncs \
+    --library ../mncs-test \
+    --library ../mncs-test/native \
+    --step-budget 20000000 --format json
+done
+```
+
+Run the native CLI self-check emitting `mncs.check-result/1`:
+
+```bash
+mncs-gen10 run-app native-applications/actions-cli.json \
+  --library native \
+  --library ../mncs-stdlib/library \
+  -- self-check
+```
 
 ## 5. Distributed claims require execution receipts
 
 Any claim involving remote execution must be backed by an execution receipt
-(`schemas/execution-receipt.schema.json`) identifying where execution
-happened: host identity, host OS/architecture, target architecture,
-native versus emulated execution (plus emulator identity and version),
-backend and toolchain versions, and artifact hash. A requested remote run
-that silently fell back locally is a failure.
+(`schemas/execution-receipt.schema.json`) identifying host identity, OS/arch,
+native versus emulated execution, toolchain versions, and artifact hash. A
+requested remote run that silently fell back locally is a failure (enforced by
+`native/mncs/actions/providers.mncs`).
 
-## 6. Badges derive from evidence
+## 6. Badges derive from revision-bound evidence
 
-The badge (`docs/mncs-badge.svg` plus sidecar `docs/mncs-badge.json`, see
-`docs/badges.md`) renders the current verdict. Never edit badge artifacts by
-hand to look green; only evidence-driven promotion changes them, and the
-rendered level must not overstate what was proven (compile versus
-execution, emulated versus physical, single device versus device class).
+The badge (`docs/mncs-badge.svg` plus `docs/mncs-badge.json`) renders the
+current verdict. Never edit badge artifacts by hand to look green; promotion
+must bind the current HEAD commit, established claim status, and aggregate +
+manifest digests (enforced by `native/mncs/actions/badge.mncs`).
