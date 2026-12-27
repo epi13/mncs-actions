@@ -37,13 +37,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: epi13/mncs-test
-          ref: 312bb98f4ee38d0e3c9c9072d8a8db4d19bb05f0
+          ref: 312bb983067d60b160424fe5397e9a53b917dad5
           path: deps/test
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: epi13/MNCS-Commons
-          ref: d12b4166d3448b11db5cf2a4a78202c39d4de0a9
+          ref: a496d1dbc21a94220ac920c96a4a30824d19bea4
           path: deps/commons
           persist-credentials: false
       - name: Verify zero tracked Python or shell host files
