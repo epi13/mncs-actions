@@ -19,28 +19,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-language
           ref: f06513c35583ab74258b360ca4a903d9b487f14f
           path: deps/language
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-stdlib
           ref: 90eaa0c5a94355ab7f3ecaf46c0f93c79d62e4b0
           path: deps/stdlib
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-test
           ref: 312bb983067d60b160424fe5397e9a53b917dad5
           path: deps/test
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: epi13/MNCS-Commons
           ref: a496d1dbc21a94220ac920c96a4a30824d19bea4
@@ -68,7 +68,7 @@ jobs:
             "$cli" run-launcher bin/mncs-actions "test-${name//_/-}" > "target/receipts/$name.json"
             jq -e '.verdict=="PASS" and .summary.passed>0 and .summary.passed==.selection.available_test_count and .execution.fallback==false and .execution.host_subprocesses==0' "target/receipts/$name.json"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: mncs-obligation-evidence
           path: target/receipts/*.json
@@ -81,21 +81,36 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-language
           ref: f06513c35583ab74258b360ca4a903d9b487f14f
           path: deps/language
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-stdlib
           ref: 90eaa0c5a94355ab7f3ecaf46c0f93c79d62e4b0
           path: deps/stdlib
           persist-credentials: false
+      - uses: actions/checkout@v6
+        if: runner.os == 'Windows'
+        with:
+          repository: epi13/mncs-compiler
+          ref: 036531c865b5ef9c99191716aad51d3fe1a28bbc
+          path: deps/compiler
+          sparse-checkout: bootstrap/gen10
+          persist-credentials: false
+      - name: Apply Compiler's Windows structured publication fix
+        if: runner.os == 'Windows'
+        working-directory: deps/language
+        shell: bash
+        run: |
+          git apply --cached ../compiler/bootstrap/gen10/windows-publication.patch
+          git show :crates/mncs-model/src/structured.rs > crates/mncs-model/src/structured.rs
       - run: cargo build --locked --manifest-path deps/language/Cargo.toml -p mncs-cli
       - name: Exercise both native entry points
         shell: bash
@@ -118,7 +133,7 @@ jobs:
               provenance:{runner:env.RUNNER_NAME,host:$host,os:env.RUNNER_OS,arch:env.RUNNER_ARCH,
                 repository:env.GITHUB_REPOSITORY,commit:env.GITHUB_SHA,run_id:env.GITHUB_RUN_ID,
                 execution:"native",compiler:$compiler,rust:$rust,artifact_sha256:$digest}}' > target/execution-receipt.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: launcher-evidence-${{ matrix.os }}
           path: target/*.json

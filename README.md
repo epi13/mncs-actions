@@ -36,7 +36,7 @@ bin/mncs-actions test-family-and-traversal
 bin/mncs-actions-coherence tests/empty-external-request.json result.json
 ```
 
-On Windows use `mncs.exe run-launcher bin/mncs-actions self-check` and
+On Windows use a Gen-10 build with the Compiler structured publication fix. Run `mncs.exe run-launcher bin/mncs-actions self-check` and
 the same form for the other commands. The [manifest](.mncs/project.json)
 lists the seven native suites and the CLI self-check. CI runs every suite
 and uploads its receipt. The [reusable workflow](.github/workflows/mncs-family-verify.yml)
