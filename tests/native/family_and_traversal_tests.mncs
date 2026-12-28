@@ -6,6 +6,7 @@ use mncs.test.assertions;
 use mncs.test.suite;
 use mncs.actions.family as fam;
 use mncs.actions.traversal as trav;
+use mncs.commons.family.artifact.v1;
 
 test family_coverage_and_verdict_helpers() -> (result: TestResult) {
     // Complete coverage with 0 fail, 0 unknown, 0 invalid -> Complete
@@ -42,4 +43,15 @@ test family_coverage_and_verdict_helpers() -> (result: TestResult) {
             && fam.verdict_is_unknown(fam.FamilyVerdict.UNKNOWN),
         60701
     ));
+}
+
+test only_selected_consumers_are_eligible() -> (result: TestResult) {
+    let plan: ArtifactSelection = ArtifactSelection {
+        selected_test_identities: [],
+        selected_repositories: [[97], [98, 99]]
+    };
+    return from_assertion(equals_bool(true,
+        fam.selected_repository(plan, [98, 99])
+        && !fam.selected_repository(plan, [98])
+        && !fam.selected_repository(plan, [97, 98]), 7132));
 }

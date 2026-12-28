@@ -6,9 +6,9 @@
   "entry_function": "external_evidence_app",
   "profile": "0.18",
   "interface_identity": "07ccbcb408821204c4fa84bc9fe157a1254745f3ca90cce7eeda7debbd4a71b8",
-  "libraries": [
-    "../../mncs-stdlib/library"
-  ],
+  "libraries": [],
   "environment_keys": [],
-  "required_capabilities": ["actions_artifact"]
+  "required_capabilities": [
+    "actions_artifact"
+  ]
 }

@@ -1,0 +1,12 @@
+mncs 0.19;
+module mncs.actions.launcher;
+use mncs.std.application.v1 as app;
+
+fn main(ctx:ApplicationContext) -> (result:ApplicationExit) {
+    if ctx.argv_count == 1 {
+        let arg:[byte; up_to 1024] = ctx.argv[0];
+        // Only "test-" names select suite routes. The CLI validates its own verbs.
+        if arg.len >= 5 && arg[0..5] == [116,101,115,116,45] { return app.success(arg); }
+    }
+    return app.success([100,101,102,97,117,108,116]);
+}

@@ -1,30 +1,34 @@
 #!/usr/bin/env -S mncs-gen10 run-launcher
 {
   "schema_version": "mncs.launcher/1",
-  "descriptor": "../native-applications/actions-external-evidence.json",
+  "descriptor": "../native-applications/launcher.json",
   "step_budget": 20000000,
-  "inspect_arguments": 1,
+  "inspect_arguments": 0,
   "routes": {
     "default": {
       "program": "@self",
       "program_env": "MNCS",
       "prefix": [
         "run-app",
-        "../native-applications/actions-external-evidence.json",
+        {
+          "relative": "../native-applications/actions-external-evidence.json"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--step-budget",
+        "20000000",
+        "--grant-structured",
+        "actions_artifact",
         "--"
       ],
-      "prepend_paths": {
-        "MNCS_LIBRARY_PATH": [
-          {
-            "relative": "../../mncs-stdlib",
-            "root_env": "MNCS_STDLIB_ROOT",
-            "suffix": "library"
-          },
-          {
-            "relative": "../native"
-          }
-        ]
-      },
       "unavailable": "native mncs-gen10 runtime not found; set MNCS to the trusted executable"
     }
   }

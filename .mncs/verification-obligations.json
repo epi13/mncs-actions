@@ -15,11 +15,11 @@
       "executor": {
         "provider": "mncs-actions",
         "kind": "external_integration",
-        "entrypoint": "python3 -m pytest tests/ -q",
+        "entrypoint": "bin/mncs-actions test-family-and-traversal",
         "external": {
           "repository": "epi13/mncs-actions",
           "workflow": "ci.yml",
-          "job": "obligation-evidence",
+          "job": "native-convergence",
           "artifact": "mncs-obligation-evidence",
           "check_identity": "mncs-actions.family-proof.affected-consumer",
           "explicit_only": false

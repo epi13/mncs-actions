@@ -1,0 +1,11 @@
+# Copy to .github/workflows in an Actions checkout. The reusable workflow builds Gen-10.
+name: Native Actions checks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: ./.github/workflows/mncs-family-verify.yml
+    with:
+      boundary: mncs-actions-orchestration-boundary
+      test-glob: tests/native/*.mncs

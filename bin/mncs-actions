@@ -1,7 +1,7 @@
 #!/usr/bin/env -S mncs-gen10 run-launcher
 {
   "schema_version": "mncs.launcher/1",
-  "descriptor": "../native-applications/actions-cli.json",
+  "descriptor": "../native-applications/launcher.json",
   "step_budget": 20000000,
   "inspect_arguments": 1,
   "routes": {
@@ -10,22 +10,311 @@
       "program_env": "MNCS",
       "prefix": [
         "run-app",
-        "../native-applications/actions-cli.json",
+        {
+          "relative": "../native-applications/actions-cli.json"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--step-budget",
+        "20000000",
         "--"
       ],
-      "prepend_paths": {
-        "MNCS_LIBRARY_PATH": [
-          {
-            "relative": "../../mncs-stdlib",
-            "root_env": "MNCS_STDLIB_ROOT",
-            "suffix": "library"
-          },
-          {
-            "relative": "../native"
-          }
-        ]
-      },
       "unavailable": "native mncs-gen10 runtime not found; set MNCS to the trusted executable"
+    },
+    "test-aggregate": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/aggregate_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-badge": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/badge_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-external-evidence": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/external_evidence_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-family-and-traversal": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/family_and_traversal_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-pressure-and-obligations": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/pressure_and_obligations_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-providers-and-promotion": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/providers_and_promotion_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-verdict-and-verify": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/verdict_and_verify_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib",
+          "root_env": "MNCS_STDLIB_ROOT",
+          "suffix": "library"
+        },
+        "--library",
+        {
+          "relative": "../../MNCS-Commons",
+          "root_env": "MNCS_COMMONS_ROOT",
+          "suffix": "src/mncs_commons/mesh/mncs"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
     }
   }
 }

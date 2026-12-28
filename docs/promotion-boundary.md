@@ -41,7 +41,7 @@ promotion-boundary       (promotion-command, runs the MNCS evaluator
                           over this workflow's other result files)
 ```
 
-See `examples/promotion.yml`. The `promotion-command` is caller-composed:
+The legacy promotion example is archived at revision `39dffd8`. Its `promotion-command` was caller-composed:
 boundary document + `--authority-map` (pinned trust binding derived via
 `scripts/authority_map.py` from `family-producer-descriptors.json`) +
 `--checks` (the other result files) + exact subject

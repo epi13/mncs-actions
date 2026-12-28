@@ -19,3 +19,5 @@ __pycache__/
 
 # Transient native-application cache
 native-applications/.mncs/cache/
+/.worktrees/
+/target/

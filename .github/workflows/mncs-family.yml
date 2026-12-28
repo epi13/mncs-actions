@@ -2,7 +2,7 @@ name: MNCS Family
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'native/phase1-actions-*']
   pull_request:
   workflow_dispatch:
 

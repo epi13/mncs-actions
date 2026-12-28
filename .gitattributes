@@ -1,0 +1,2 @@
+bin/mncs-actions* text eol=lf
+*.mncs text eol=lf

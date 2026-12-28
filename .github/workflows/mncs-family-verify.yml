@@ -79,6 +79,8 @@ jobs:
         run: cargo build --locked --manifest-path .mncs-deps/language/Cargo.toml -p mncs-cli
       - name: Run native MNCS verification suites
         id: verify
+        env:
+          TEST_GLOB: ${{ inputs.test-glob }}
         run: |
           set -euo pipefail
           cli="$PWD/.mncs-deps/language/target/debug/mncs"
@@ -90,9 +92,11 @@ jobs:
             --library "$PWD/.mncs-deps/test"
             --library "$PWD/.mncs-deps/test/native"
           )
-          for suite in ${{ inputs.test-glob }}; do
+          for suite in $TEST_GLOB; do
+            test -f "$suite"
             "$cli" test "$suite" "${libs[@]}" --step-budget 20000000 --format json > "$root/result.json"
             jq -e '.verdict=="PASS" and .summary.passed>0 and .summary.passed==.selection.available_test_count' "$root/result.json"
           done
+          test -s "$root/result.json"
           echo "verdict=PASS" >> "$GITHUB_OUTPUT"
           echo "claim-status=ESTABLISHED" >> "$GITHUB_OUTPUT"

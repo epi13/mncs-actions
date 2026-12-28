@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'native/phase1-actions-*']
   pull_request:
   workflow_dispatch:
 
@@ -52,28 +52,74 @@ jobs:
           test -z "$(git ls-files '*.py' '*.sh')"
       - name: Build native MNCS CLI
         run: cargo build --locked --manifest-path deps/language/Cargo.toml -p mncs-cli
-      - name: Run all native MNCS Actions test suites
+      - name: Run every native suite through the public launcher
+        env:
+          MNCS_LIBRARY_PATH: ${{ github.workspace }}/deps/stdlib/library
+          MNCS_STDLIB_ROOT: ${{ github.workspace }}/deps/stdlib
+          MNCS_COMMONS_ROOT: ${{ github.workspace }}/deps/commons
+          MNCS_TEST_ROOT: ${{ github.workspace }}/deps/test
+        shell: bash
         run: |
-          set -euo pipefail
+          mkdir -p target/receipts
           cli="$PWD/deps/language/target/debug/mncs"
-          root=$(mktemp -d)
-          libs=(
-            --library "$PWD/native"
-            --library "$PWD/deps/stdlib/library"
-            --library "$PWD/deps/commons/src/mncs_commons/mesh/mncs"
-            --library "$PWD/deps/test"
-            --library "$PWD/deps/test/native"
-          )
           for suite in tests/native/*.mncs; do
-            echo "Running $suite ..."
-            "$cli" test "$suite" "${libs[@]}" --step-budget 20000000 --format json > "$root/result.json"
-            jq -e '.verdict=="PASS" and .summary.passed>0 and .summary.passed==.selection.available_test_count' "$root/result.json"
+            name=${suite##*/}
+            name=${name%_tests.mncs}
+            "$cli" run-launcher bin/mncs-actions "test-${name//_/-}" > "target/receipts/$name.json"
+            jq -e '.verdict=="PASS" and .summary.passed>0 and .summary.passed==.selection.available_test_count and .execution.fallback==false and .execution.host_subprocesses==0' "target/receipts/$name.json"
           done
-      - name: Run native MNCS Actions CLI self-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mncs-obligation-evidence
+          path: target/receipts/*.json
+          if-no-files-found: error
+
+  launchers:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-language
+          ref: f06513c35583ab74258b360ca4a903d9b487f14f
+          path: deps/language
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: epi13/mncs-stdlib
+          ref: 90eaa0c5a94355ab7f3ecaf46c0f93c79d62e4b0
+          path: deps/stdlib
+          persist-credentials: false
+      - run: cargo build --locked --manifest-path deps/language/Cargo.toml -p mncs-cli
+      - name: Exercise both native entry points
+        shell: bash
+        env:
+          MNCS_LIBRARY_PATH: ${{ github.workspace }}/deps/stdlib/library
+          MNCS_STDLIB_ROOT: ${{ github.workspace }}/deps/stdlib
         run: |
-          set -euo pipefail
+          mkdir -p target
           cli="$PWD/deps/language/target/debug/mncs"
-          "$cli" run-app native-applications/actions-cli.json \
-            --library "$PWD/native" \
-            --library "$PWD/deps/stdlib/library" \
-            -- self-check | jq -e '.verdict=="PASS" and .claim_status=="ESTABLISHED" and .native==true'
+          "$cli" run-launcher bin/mncs-actions self-check > target/self.json
+          jq -e '.verdict=="PASS" and .claim_status=="ESTABLISHED" and .native==true' target/self.json
+          "$cli" run-launcher bin/mncs-actions-coherence tests/empty-external-request.json target/result.json
+          jq -e '.summary.obligations==0 and .dispatch_queue==[] and .decisions==[]' target/result.json
+          if "$cli" run-launcher bin/mncs-actions unknown-command; then exit 1; fi
+          if "$cli" run-launcher bin/mncs-actions-coherence; then exit 1; fi
+          jq -n --arg digest "$(sha256sum target/result.json | cut -d' ' -f1)" \
+            --arg host "$(hostname)" --arg rust "$(rustc --version)" --arg compiler "$(git -C deps/language rev-parse HEAD)" \
+            '{schema_version:"mncs.execution-receipt/1",kind:"execution-receipt",command_exit_code:0,
+              claim_status:"ESTABLISHED",generated_at:(now|todateiso8601),
+              provenance:{runner:env.RUNNER_NAME,host:$host,os:env.RUNNER_OS,arch:env.RUNNER_ARCH,
+                repository:env.GITHUB_REPOSITORY,commit:env.GITHUB_SHA,run_id:env.GITHUB_RUN_ID,
+                execution:"native",compiler:$compiler,rust:$rust,artifact_sha256:$digest}}' > target/execution-receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-evidence-${{ matrix.os }}
+          path: target/*.json
+          if-no-files-found: error
