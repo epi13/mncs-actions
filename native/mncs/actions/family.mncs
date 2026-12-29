@@ -638,7 +638,7 @@ fn family_check_external_app(context: ApplicationContext) -> (result: Applicatio
     if !context_is_bounded(context) {
         return failure([98, 111, 117, 110, 100, 115], 2);
     }
-    if context.argv_count < 8 {
+    if context.argv.len < 8 {
         return failure([97, 114, 103, 118, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 56, 32, 105, 110, 112, 117, 116, 32, 97, 114, 116, 105, 102, 97, 99, 116, 32, 112, 97, 116, 104, 115], 2);
     }
     let plan_schema: [byte; 24] = [109, 110, 99, 115, 46, 118, 101, 114, 105, 102, 105, 99, 97, 116, 105, 111, 110, 45, 112, 108, 97, 110, 47, 49];
@@ -711,7 +711,7 @@ fn family_check_direct_provider_app(context: ApplicationContext) -> (result: App
     if !context_is_bounded(context) {
         return failure([98, 111, 117, 110, 100, 115], 2);
     }
-    if context.argv_count < 8 {
+    if context.argv.len < 8 {
         return failure([97, 114, 103, 118, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 56, 32, 97, 114, 116, 105, 102, 97, 99, 116, 32, 112, 97, 116, 104, 115], 2);
     }
     let plan_schema: [byte; 24] = [109, 110, 99, 115, 46, 118, 101, 114, 105, 102, 105, 99, 97, 116, 105, 111, 110, 45, 112, 108, 97, 110, 47, 49];
@@ -810,7 +810,7 @@ fn family_check_direct_provider_reuse_app(context: ApplicationContext) -> (resul
     if !context_is_bounded(context) {
         return failure([98, 111, 117, 110, 100, 115], 2);
     }
-    if context.argv_count < 10 {
+    if context.argv.len < 10 {
         return failure([97, 114, 103, 118, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 49, 48, 32, 97, 114, 116, 105, 102, 97, 99, 116, 32, 112, 97, 116, 104, 115], 2);
     }
     let plan_schema: [byte; 24] = [109, 110, 99, 115, 46, 118, 101, 114, 105, 102, 105, 99, 97, 116, 105, 111, 110, 45, 112, 108, 97, 110, 47, 49];
@@ -897,7 +897,7 @@ fn family_check_artifact_app(context: ApplicationContext) -> (result: Applicatio
     if !context_is_bounded(context) {
         return failure([105, 110, 118, 97, 108, 105, 100, 32, 97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 32, 99, 111, 110, 116, 101, 120, 116], 2);
     }
-    if context.argv_count < 2 {
+    if context.argv.len < 2 {
         return failure([97, 114, 103, 118, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 105, 110, 112, 117, 116, 32, 97, 110, 100, 32, 111, 117, 116, 112, 117, 116], 2);
     }
     let evidence_schema: [byte; 30] = [109, 110, 99, 115, 46, 99, 111, 109, 109, 111, 110, 115, 46, 102, 97, 109, 105, 108, 121, 45, 101, 118, 105, 100, 101, 110, 99, 101, 47, 49];
@@ -927,7 +927,7 @@ fn family_check_artifacts_app(context: ApplicationContext) -> (result: Applicati
     if !context_is_bounded(context) {
         return failure([105, 110, 118, 97, 108, 105, 100, 32, 97, 112, 112, 108, 105, 99, 97, 116, 105, 111, 110, 32, 99, 111, 110, 116, 101, 120, 116], 2);
     }
-    if context.argv_count < 8 {
+    if context.argv.len < 8 {
         return failure([97, 114, 103, 118, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 56, 32, 97, 114, 116, 105, 102, 97, 99, 116, 32, 112, 97, 116, 104, 115], 2);
     }
     let plan_schema: [byte; 28] = [109, 110, 99, 115, 46, 99, 111, 109, 109, 111, 110, 115, 46, 112, 108, 97, 110, 45, 101, 118, 105, 100, 101, 110, 99, 101, 47, 49];
@@ -1298,7 +1298,7 @@ fn family_orchestrate_provider_app(context: ApplicationContext) -> (result: Appl
     effect structured_digest authorized_by actions_digest
     effect provider_call authorized_by provider_call
 {
-    if !context_is_bounded(context) || context.argv_count < 14 {
+    if !context_is_bounded(context) || context.argv.len < 14 {
         return failure([97, 114, 103, 118, 32, 114, 101, 113, 117, 105, 114, 101, 115, 32, 49, 52, 32, 112, 114, 111, 118, 105, 100, 101, 114, 32, 97, 114, 116, 105, 102, 97, 99, 116, 32, 112, 97, 116, 104, 115], 2);
     }
     let edge_schema: [byte; up_to 64] = contracts.semantic_edge_schema();
